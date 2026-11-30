@@ -310,6 +310,24 @@ classdef TwoPhaseFlow < SinglePhaseFlowFVTPFA
 
 
 
+    function [mobility,dPressure,wetting,nonWetting] = computeMobility(obj,p,cellIds)
+      % Total volumetric mobility and the two phase contributions. The
+      % relative-permeability laws depend on saturation at fixed pressure.
+      if nargin < 3
+        neighbors = obj.grid.faces.neighbors(obj.isIntFaces,:);
+        cellIds = neighbors(:,1);
+        fromSecond = p(neighbors(:,2)) > p(cellIds);
+        cellIds(fromSecond) = neighbors(fromSecond,2);
+      end
+      sw = obj.getState("saturation");
+      sw = sw(cellIds(:));
+      wetting = obj.props.wet.relPerm(sw)./obj.props.wet.viscosity;
+      nonWetting = obj.props.nwet.relPerm(1-sw)./obj.props.nwet.viscosity;
+      mobility = wetting + nonWetting;
+      dPressure = zeros(size(mobility));
+    end
+
+
     function [wet,nwet] = computeFlowResidual(obj,dt,p,sW,pOld,sWOld,vol,volOld)
 
       % Preserve these for helpers that currently access obj.ops.p.

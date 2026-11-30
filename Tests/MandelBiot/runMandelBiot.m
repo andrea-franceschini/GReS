@@ -29,6 +29,7 @@ mat = Materials(fullfile(scriptDir,input_dir,"materials.xml"));
 %% ------------------------------ Set up the Domain -----------------------
 % Create the Mesh object
 grid = structuredMesh(20,2,20,[0,1],[0,0.1],[0,1]);
+grid.processGeometry();
 % grid = Grid();
 % 
 % % Set the mesh input file name
@@ -43,7 +44,7 @@ bound = Boundaries(grid,fullfile(scriptDir,input_dir,"boundaries.xml"));
 printUtils = OutState('outputFile',"Output/results",'printTimes',[0.25,1,2.5,5]);
 
 % Create object handling construction of Jacobian and rhs of the model
-domain = Discretizer('Boundaries',bound,...
+domain = Domain('Boundaries',bound,...
                      'Materials',mat,...
                      'Grid',grid);
 
@@ -63,7 +64,7 @@ state = applyMandelIC(domain.state,mat,grid,F);
 % Here, a built-in fully implict solution scheme is adopted with class
 % FCSolver. This could be simply be replaced by a user defined function
 solver = NonLinearImplicit('simulationparameters',simParam,...
-                           'domains',domain,...
+                           'model',Model(domain),...
                            'output',printUtils);
 solver.simulationLoop();
 

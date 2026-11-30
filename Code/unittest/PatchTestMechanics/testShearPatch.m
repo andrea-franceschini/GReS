@@ -29,11 +29,12 @@ classdef testShearPatch < matlab.unittest.TestCase
       mat = Materials(input.Materials);
       bc = Boundaries(grid,input.BoundaryConditions);
       printUtils = OutState('printTimes',1,'outputFile',"test");
-      domain = Discretizer('boundaries',bc,...
+      domain = Domain('boundaries',bc,...
                            'materials',mat,...
                            'grid',grid);
       domain.addPhysicsSolvers(input.Solver);
-      solver = NonLinearImplicit('simulationparameters',simparams,'domains',domain,'output',printUtils);
+      model = Model(domain);
+      solver = NonLinearImplicit('simulationparameters',simparams,'model',model,'output',printUtils);
       solver.simulationLoop();
       gresLog().setVerbosity(-1);
       stress = domain.getState("stress");
@@ -100,11 +101,11 @@ classdef testShearPatch < matlab.unittest.TestCase
       bc.addBCEvent('top_disp','time',5.0,'value',5.0);
 
 
-      domain = Discretizer('boundaries',bc,...
+      domain = Domain('boundaries',bc,...
                            'materials',mat,...
                            'grid',grid);
       domain.addPhysicsSolver('Poromechanics');
-      solver = NonLinearImplicit('simulationparameters',simparams,'domains',domain);
+      solver = NonLinearImplicit('simulationparameters',simparams,'model',Model(domain));
       solver.simulationLoop();
       gresLog().setVerbosity(-1);
       stress = domain.getState("stress");

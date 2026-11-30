@@ -20,14 +20,15 @@ grid = Grid();
 
 % Import mesh data into the Mesh object
 grid.importMesh(fullfile(input_dir,'domain.msh'));
+grid.processGeometry();
 
 % Creating boundaries conditions.
 bound = Boundaries(grid,fullfile(input_dir,'boundaries.xml'));
 
 % Create object handling construction of Jacobian and rhs of the model
-domain = Discretizer('Grid',grid,...
-                     'Materials',mat,...
-                     'Boundaries',bound);
+domain = Domain('Grid',grid,...
+                'Materials',mat,...
+                'Boundaries',bound);
 
 domain.addPhysicsSolver(solverName,'steadyState',0);
 
@@ -37,7 +38,7 @@ p(:) = 1e5;
 setState(domain,p,"pressure");
 
 solver = NonLinearImplicit('simulationparameters',simParam,...
-                           'domains',domain,...
+                           'model',Model(domain),...
                            'output',printUtils);
 solver.simulationLoop();
 

@@ -40,18 +40,19 @@ nn = [16,25,35,45,55];
 linsolverTime = zeros(2,length(nn));
 for i = 1:length(nn)
    gridd = structuredMesh(nn(i),nn(i),nn(i),[0 100],[0 100],[0 10]);
+   gridd.processGeometry();
 
    bound = Boundaries(gridd,params.BoundaryConditions);
 
    printUtils = OutState(params.Output);
 
-   domain = Discretizer('Boundaries',bound,...
+   domain = Domain('Boundaries',bound,...
                         'Materials',mat,...
                         'Grid',gridd);
    domain.addPhysicsSolvers(params.Solver);
 
-   solver = NonLinearImplicit('simulationparameters',simParam,...
-                              'domains',domain,...
+   solver = BenchmarkNonLinearImplicit('simulationparameters',simParam,...
+                              'model',Model(domain),...
                               'output',printUtils);
    solver.simulationLoop();
 
@@ -79,6 +80,7 @@ mat = Materials(params.Materials);
 
 for i = 1:length(nn)
    gridd = structuredMesh(nn(i),nn(i),nn(i),[0 100],[0 100],[0 10]);
+   gridd.processGeometry();
 
    gaussOrder = 2;
 
@@ -86,13 +88,13 @@ for i = 1:length(nn)
 
    printUtils = OutState(params.Output);
 
-   domain = Discretizer('Boundaries',bound,...
+   domain = Domain('Boundaries',bound,...
                         'Materials',mat,...
                         'Grid',gridd);
    domain.addPhysicsSolvers(params.Solver);
 
-   solver = NonLinearImplicit('simulationparameters',simParam,...
-                              'domains',domain,...
+   solver = BenchmarkNonLinearImplicit('simulationparameters',simParam,...
+                              'model',Model(domain),...
                               'output',printUtils);
    solver.simulationLoop();
 
@@ -135,19 +137,20 @@ nn = [8,12,16,20,24];
 linsolverTime = zeros(2,length(nn));
 for i = 1:length(nn)
    gridd = structuredMesh(nn(i),nn(i),nn(i),[0 100],[0 100],[0 10]);
+   gridd.processGeometry();
 
   
    bound = Boundaries(gridd,params.BoundaryConditions);
 
    printUtils = OutState(params.Output);
 
-   domain = Discretizer('Boundaries',bound,...
+   domain = Domain('Boundaries',bound,...
                         'Materials',mat,...
                         'Grid',gridd);
    domain.addPhysicsSolvers(params.Solver);
 
-   solver = NonLinearImplicit('simulationparameters',simParam,...
-                              'domains',domain,...
+   solver = BenchmarkNonLinearImplicit('simulationparameters',simParam,...
+                              'model',Model(domain),...
                               'output',printUtils);
    solver.simulationLoop();
 
@@ -175,18 +178,19 @@ mat = Materials(params.Materials);
 
 for i = 1:length(nn)
    gridd = structuredMesh(nn(i),nn(i),nn(i),[0 100],[0 100],[0 10]);
+   gridd.processGeometry();
 
    bound = Boundaries(gridd,params.BoundaryConditions);
 
    printUtils = OutState(params.Output);
 
-   domain = Discretizer('Boundaries',bound,...
+   domain = Domain('Boundaries',bound,...
                         'Materials',mat,...
                         'Grid',gridd);
    domain.addPhysicsSolvers(params.Solver);
 
-   solver = NonLinearImplicit('simulationparameters',simParam,...
-                              'domains',domain,...
+   solver = BenchmarkNonLinearImplicit('simulationparameters',simParam,...
+                              'model',Model(domain),...
                               'output',printUtils);
    solver.simulationLoop();
 

@@ -109,14 +109,14 @@ bc.addBCEvent("dir_Flow_TopDrained",'time',0.0,'value',0.0);
 out = OutState('outputFile',"Output/surfaceLoad",'printTimes',0:0.5:10);
 
 % discretizer
-domain = Discretizer('Boundaries', bc, ...
+domain = Domain('Boundaries', bc, ...
                      'Materials',  mat, ...
                      'Grid',       grid);
 
 domain.addPhysicsSolver("BiotFullyCoupled",'flowSolver',"SinglePhaseFlowFEM");
 
 
-solver = NonLinearImplicit('simulationparameters',simParam,'domains',domain, 'output', out);
+solver = NonLinearImplicit('simulationparameters',simParam,'model',Model(domain), 'output', out);
 gresLog().setVerbosity(2);
 solver.simulationLoop();
 

@@ -102,7 +102,7 @@ classdef (Abstract) SinglePhaseFlow < PhysicsSolver
       % bc values are subtracted since we solve du = J\(-rhs)
       bcVar = obj.domain.bcs.getVariable(bcId);
       model = obj.domain.model;
-      dofs = model.getGlobalDoFs(obj.domain,bcVar);
+      nDofs = obj.domain.dofm.getNumbDoF(bcVar);
 
       %remove inactive dofs
       id = bcDofs == 0;
@@ -112,7 +112,7 @@ classdef (Abstract) SinglePhaseFlow < PhysicsSolver
       % neumann and sourcer ar given as flux rates
       dt = obj.getState.time - obj.getStateOld.time;
 
-      model.addResidualAtDoFs(dofs(bcDofs),-dt*bcVals);
+      model.addResidual(obj.domain,sparse(bcDofs,1,-dt*bcVals,nDofs,1),bcVar);
     end
 
     function updateState(obj,dSol)
@@ -282,12 +282,8 @@ classdef (Abstract) SinglePhaseFlow < PhysicsSolver
       ssPressure = getState(obj,obj.getField());
       
     end
-  end
-
-
-  methods (Access=protected)
-
     function [lw,dlw] = computeMobility(obj,varargin)
+      % Mobility and its derivative with respect to bulk cell pressure.
       mu = obj.domain.materials.getFluid().getDynViscosity();
       lw = 1/mu;
       dlw = 0.0;

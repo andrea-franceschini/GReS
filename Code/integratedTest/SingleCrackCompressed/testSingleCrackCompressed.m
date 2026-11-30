@@ -18,14 +18,13 @@ simparams = SimulationParameters(params.SimulationParameters);
 
 %solver = MultidomainFCSolver(simparams,domains,interfaces);
 solver = NonLinearImplicit('simulationparameters',simparams,...
-                           'domains',domains,...
-                           'interface',interfaces);
+                           'model',Model(domains,interfaces));
 solver.simulationLoop();
 
 
-surfSlave = interfaces{2}.grids.cells;
+surfSlave = interfaces(2).grid.cells;
 nS = surfSlave.num;
-state = getState(interfaces{2});
+state = getState(interfaces(2));
 gt = state.tangentialSlip;
 gt = sqrt(gt(1:2:end).^2 + gt(2:2:end).^2);
 cId = 2:2:nS-1;

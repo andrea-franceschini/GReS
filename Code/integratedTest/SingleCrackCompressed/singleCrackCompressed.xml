@@ -30,40 +30,21 @@
   </Domain>
 
 
-  <Interface>
+  <Interface slaveDomain="1" masterDomain="1" slaveSurface="5" masterSurface="4">
+    <Constraint>
+      <MortarContinuity multiplierType="P0">
+        <quadrature type="SegmentBasedQuadrature" gaussOrder="6" />
+      </MortarContinuity>
+    </Constraint>
+  </Interface>
 
-    <MeshTying
-               masterDomain = "1"
-               slaveDomain = "1"
-               masterSurface = "4"
-               slaveSurface = "5"
-               multiplierType = "P0">
-
-      <Quadrature
-                  type = "SegmentBasedQuadrature"
-                  nGP = "6"
-                  />
-    </MeshTying>
-
-    <SolidMechanicsContact
-                           masterDomain = "1"
-                           slaveDomain = "1"
-                           masterSurface = "6"
-                           slaveSurface = "7"
-                           multiplierType = "P0"
-                           isSmooth = "1"
-                           augmentationParameter = "1e4">
-
-      <Quadrature
-                  type = "SegmentBasedQuadrature"
-                  nGP = "6"
-                  />
-      <Coulomb
-               cohesion = "0"
-               frictionAngle = "30.0" />
-
-    </SolidMechanicsContact>
-
+  <Interface slaveDomain="1" masterDomain="1" slaveSurface="7" masterSurface="6">
+    <Constraint>
+      <SolidMechanicsContact multiplierType="P0" isSmooth="1" augmentationParameter="1e4">
+        <quadrature type="SegmentBasedQuadrature" gaussOrder="6" />
+        <Coulomb cohesion="0" frictionAngle="30.0" />
+      </SolidMechanicsContact>
+    </Constraint>
   </Interface>
 
 </Problem>

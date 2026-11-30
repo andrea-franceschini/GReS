@@ -288,8 +288,8 @@ classdef SinglePhaseFlowFVTPFA < SinglePhaseFlow
         model = obj.domain.model;
         model.addJacobian(obj.domain, ...
           sparse(bcDofs,bcDofs,bcVals(:,1),nDoF,nDoF),obj.fieldId);
-        dofs = model.getGlobalDoFs(obj.domain,obj.getField());
-        model.addResidualAtDoFs(dofs(bcDofs),bcVals(:,2));
+        residual = sparse(bcDofs,1,bcVals(:,2),nDoF,1);
+        model.addResidual(obj.domain,residual,obj.fieldId);
       else
         applyDirBC@PhysicsSolver(obj,bcId,bcDofs);
       end

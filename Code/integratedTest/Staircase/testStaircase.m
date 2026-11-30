@@ -82,7 +82,7 @@ for k = 1:numel(surfaceTags)
 end
 % No flow boundary conditions => natural zero flux. No top displacement BC.
 
-domain = Discretizer('Boundaries',bc,'Materials',materials,'Grid',grid);
+domain = Domain('Boundaries',bc,'Materials',materials,'Grid',grid);
 % Both seal and channel participate in two-phase flow and mechanics.
 domain.addPhysicsSolver("MultiphasePoromechanics", ...
     'Flow',struct('targetRegions',[1,2]));
@@ -125,7 +125,7 @@ simparams = SimulationParameters(simpar);
 
 out = OutState('printTimes',0:day:simpar.End);
 
-solver = NonLinearImplicit('domains',domain, ...
+solver = NonLinearImplicit('model',Model(domain), ...
     'simulationparameters',simparams,'output',out);
 solver.simulationLoop();
 

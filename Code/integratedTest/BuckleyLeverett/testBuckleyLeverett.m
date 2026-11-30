@@ -37,7 +37,7 @@ mat.addPorousRock("rock",'permeability',K,'porosity',phi);
 
 % The end-cell completions provide pure-water inflow and a producer that
 % removes both phases at the current upstream fractional flow.
-domain = Discretizer('grid',mesh,'materials',mat,'boundaries',Boundaries(mesh));
+domain = Domain('grid',mesh,'materials',mat,'boundaries',Boundaries(mesh));
 domain.addPhysicsSolver("TwoPhaseFlow");
 flow = domain.getPhysicsSolver("TwoPhaseFlow");
 kr = @(s) s.^2;  % GReS calls krO with oil saturation, 1-Sw.
@@ -75,7 +75,7 @@ times = (0:nSteps)*dt;
 simpar = struct('End',times(end),'DtInit',dt,'DtMax',dt,'DtMin',0.75*dt, ...
     'RelativeTolerance',1e-8,'AbsoluteTolerance',1e-9,'MaxNLIteration',20);
 out = OutState('printTimes',times,'solvePrintTimes',1);
-solver = NonLinearImplicit('domains',domain, ...
+solver = NonLinearImplicit('model',Model(domain), ...
     'simulationparameters',SimulationParameters(simpar),'output',out);
 solver.simulationLoop();
 

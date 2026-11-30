@@ -12,13 +12,15 @@ scriptDir = fileparts(scriptFullPath);
 cd(scriptDir)
 params = readInput(fullfile('Input','StickSlipOpen.xml'));
 
-% set mesh 
+% set mesh quit
 X = 5; Y = 10; Z = 15;
 nx1 = 2; ny1 = 10; nz1 = 15;
 gridL = structuredMesh(nx1,ny1,nz1,[0,0.5*X],[0 Y],[0 Z]);
+gridL.processGeometry();
 
 nx2 = 2; ny2 = 10; nz2 = 15;
 gridR = structuredMesh(nx2,ny2,nz2,[0.5*X,X],[0 Y],[0 Z]);
+gridR.processGeometry();
 
 assert(mod(ny1,2) == 0 && mod(ny2,2)==0,"Number of elements along y axis " + ...
   "must be even to correctly apply symmetric bcs")
@@ -51,8 +53,10 @@ domainR.addPhysicsSolver('Poromechanics');
 domains = [domainL; domainR];
 
 % build the mortar interface with xml input
-interface = Interface([domainR,domainL]);
-interface.addConstraint("SolidMechanicsContact",'stabilizationScale',1.0)
+options = params.Interface;
+interface = Interface(domains([options.slaveDomain,options.masterDomain]), ...
+  'slaveSurface',options.slaveSurface,'masterSurface',options.masterSurface);
+interface.addConstraints(options.Constraint);
 
 
 %apply initial compression to the model

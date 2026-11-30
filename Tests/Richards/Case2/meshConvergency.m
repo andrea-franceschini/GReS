@@ -22,6 +22,7 @@ for i=1:length(meshList)
 
     % Import mesh data into the Mesh object
     grid.importMesh(fileName);
+    grid.processGeometry();
 
     % Creating boundaries conditions.
     bound = Boundaries(grid,fullfile(input_dir,'boundaries.xml'));
@@ -31,7 +32,7 @@ for i=1:length(meshList)
     printUtils = OutState(fullfile(input_dir,'outputMeshConv.xml'));
 
     % Create object handling construction of Jacobian and rhs of the model
-    domain = Discretizer('Grid',grid,...
+    domain = Domain('Grid',grid,...
                          'Materials',mat,...
                          'Boundaries',bound);
 
@@ -44,7 +45,7 @@ for i=1:length(meshList)
 
     % Set and solve the simulation
     solver = NonLinearImplicit('simulationparameters',simParam,...
-                           'domains',domain,...
+                           'model',Model(domain),...
                            'output',printUtils);
     solver.simulationLoop();
 

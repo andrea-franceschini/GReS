@@ -219,19 +219,20 @@ classdef Model < handle
     end
 
 
-    function addResidualAtDoFs(obj,dofs,values)
-
-      offsets = [0,cumsum(obj.fieldSizes)];
-      for field = 1:numel(obj.fieldSizes)
-        inField = dofs > offsets(field) & dofs <= offsets(field+1);
-        if any(inField)
-          local = dofs(inField) - offsets(field);
-          obj.res{field} = obj.res{field} + accumarray(local(:),...
-            reshape(values(inField),[],1),[obj.fieldSizes(field),1],@sum,0,true);
-        end
-      end
-
-    end
+    % function addResidualAtDoFs(obj,dofs,values)
+    % 
+    %   offsets = [0,cumsum(obj.fieldSizes)];
+    %   for field = 1:numel(obj.fieldSizes)
+    %     inField = dofs > offsets(field) & dofs <= offsets(field+1);
+    %     if any(inField)
+    %       local = dofs(inField) - offsets(field);
+    %       obj.res{field} = obj.res{field} + accumarray(local(:),...
+    %         reshape(values(inField),[],1),[obj.fieldSizes(field),1],@sum,0,true);
+    %     end
+    %   end
+    % 
+    % end
+    
   end
 
 

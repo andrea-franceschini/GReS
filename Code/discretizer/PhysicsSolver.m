@@ -226,9 +226,10 @@ classdef (Abstract) PhysicsSolver < handle
 
       domain = obj.domain;
       field = domain.bcs.getVariable(bcId);
-      dofs = domain.model.getGlobalDoFs(domain,field);
       active = bcDofs ~= 0;
-      domain.model.addResidualAtDoFs(dofs(bcDofs(active)),-bcVals(active));
+      nDofs = domain.dofm.getNumbDoF(field);
+      residual = sparse(bcDofs(active),1,-bcVals(active),nDofs,1);
+      domain.model.addResidual(domain,residual,field);
 
     end
 

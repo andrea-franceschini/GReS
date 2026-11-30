@@ -19,6 +19,7 @@ cd(scriptDir);
 % Domain 1 - Top layer
 gridTop = Grid();
 gridTop.importMesh(fullfile('Input','topLayer.vtk'));
+gridTop.processGeometry();
 matTop = Materials();
 matTop.addSolid('name',"topMat",'cellTags',1);
 matTop.addFluid('specificWeight',0.0,'compressibility',4.59e-7,'dynamicViscosity',1e-6);
@@ -33,13 +34,14 @@ bcTop.addBC('name',"topCornerPressure",...
   'variable',"pressure")
 bcTop.addBCEvent("topCornerPressure",'time',0.0,'value',0.0);
 
-domainTop = Discretizer('grid',gridTop,'materials',matTop,'boundaries',bcTop);
+domainTop = Domain('grid',gridTop,'materials',matTop,'boundaries',bcTop);
 domainTop.addPhysicsSolver('SinglePhaseFlowFEM');
 
 
 % Domain 2 - Bottom layer
 gridBottom = Grid();
 gridBottom.importMesh(fullfile('Input','bottomLayer.vtk'));
+gridBottom.processGeometry();
 matBottom = Materials();
 matBottom.addSolid('name',"botMat",'cellTags',1);
 matBottom.addFluid('specificWeight',0.0,'compressibility',4.59e-7,'dynamicViscosity',1e-6);
@@ -54,7 +56,7 @@ bcBottom.addBC('name',"bottomCornerPressure",...
   'variable',"pressure")
 bcBottom.addBCEvent("bottomCornerPressure",'time',0.0,'value',1.0e2);
 
-domainBottom = Discretizer('grid',gridBottom,'materials',matBottom,'boundaries',bcBottom);
+domainBottom = Domain('grid',gridBottom,'materials',matBottom,'boundaries',bcBottom);
 domainBottom.addPhysicsSolver('SinglePhaseFlowFEM');
 
 
@@ -62,21 +64,16 @@ domainBottom.addPhysicsSolver('SinglePhaseFlowFEM');
 % Interface
 domains = [domainTop,domainBottom];
 
-interf.masterDomain = 1;
-interf.masterSurface = 1;
-interf.slaveDomain = 2;
-interf.slaveSurface = 1;
-interf.multiplierType = "dual";
-interf.Quadrature.type = "SegmentBasedQuadrature";
-interf.Quadrature.nGP = 4;
-interfaces = InterfaceSolver.add('MeshTying',domains,interf);
+interface = Interface([domainBottom,domainTop],'slaveSurface',1,'masterSurface',1);
+% Use the nodal standard basis while dual multipliers are pending.
+interface.addConstraint("MortarContinuity",'variable',"pressure",'multiplierType',"standard", ...
+  'quadrature',struct('type',"SegmentBasedQuadrature",'gaussOrder',4));
 
 
 simparams = SimulationParameters(fullfile('Input','simParams.xml'));
 printUtils = OutState('printTimes',[0.5,1,2,5,10,50],'outputFile',"Output/flowNonConformingOut");
 
 solver = NonLinearImplicit('simulationparameters',simparams,...
-                           'domains',domains,...
-                           'interface',interfaces, ...
+                           'model',Model(domains,interface),...
                            'output',printUtils);
 solver.simulationLoop();

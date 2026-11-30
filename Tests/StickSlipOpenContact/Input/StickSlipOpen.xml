@@ -7,7 +7,7 @@ in a nonConforming simulation.
 
   <SimulationParameters
                         Start="0."
-                        End ="4.0"
+                        End ="16.0"
                         DtInit="1"
                         DtMin ="1e-4"
                         DtMax ="1"
@@ -19,19 +19,11 @@ in a nonConforming simulation.
                         resetConfiguration = "0"
                         />
 
-  <Interface>
-    <SolidMechanicsContact
-                                         augmentationParameter = "1e3"
-                                         multiplierType = "P0"
-                                         isSmooth = "1"
-                                         stabilizationScale = "1.0"
-                                         masterDomain = "1" masterSurface = "6"
-                                         slaveDomain = "2" slaveSurface = "5">
-
-      <Quadrature
-                  type = "SegmentBasedQuadrature"
-                  gaussOrder = "4"
-                  />
+  <Interface masterDomain="1" masterSurface="6" slaveDomain="2" slaveSurface="5">
+    <Constraint>
+      <SolidMechanicsContact augmentationParameter="1e3" multiplierType="P0"
+                             isSmooth="0" stabilizationScale="0.1">
+        <quadrature type="SegmentBasedQuadrature" gaussOrder="4" />
 
       <Coulomb
                cohesion = "0.0"
@@ -53,7 +45,8 @@ in a nonConforming simulation.
 
       </ActiveSet>
 
-    </SolidMechanicsContact>
+      </SolidMechanicsContact>
+    </Constraint>
 
   </Interface>
 

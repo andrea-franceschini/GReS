@@ -1,8 +1,6 @@
 classdef VariablySaturatedFlow < SinglePhaseFlowFVTPFA
   % Variably Saturated flow
-  % Subclass of SPFlow
   % Implements Richards equations for unsaturated flow in vadose region
-  % It is subclass of SPFlow since most of the methods are the same
 
   properties
     lw            % upstream mobility
@@ -198,6 +196,27 @@ classdef VariablySaturatedFlow < SinglePhaseFlowFVTPFA
       out = false;
     end
 
+    function [lw,dlw] = computeMobility(obj,p,cellIds)
+      % Explicit cell IDs are used on subfaces. Bulk face assembly uses
+      % the upstream cells selected by computeUpElemAndProperties.
+      if nargin < 3
+        cellIds = obj.upElem;
+      end
+      mat = obj.domain.materials;
+      tags = obj.grid.cells.tag(cellIds);
+      lw = zeros(numel(cellIds),1);
+      dlw = zeros(size(lw));
+      for tag = reshape(unique(tags),1,[])
+        mask = tags == tag;
+        curves = mat.getMaterial(tag).PorousRock.Curves;
+        [lw(mask),dlw(mask)] = curves.computeRelativePermeability(p(cellIds(mask)));
+      end
+      mu = mat.getFluid().getDynViscosity();
+      lw = lw/mu;
+      % Curves differentiate with respect to capillary pressure, -p.
+      dlw = -dlw/mu;
+    end
+
   end
 
   methods (Access = protected)
@@ -219,25 +238,6 @@ classdef VariablySaturatedFlow < SinglePhaseFlowFVTPFA
         dSw(isElMat) = (Sws-Swr)*dSw(isElMat);
         d2Sw(isElMat) = (Sws-Swr)*d2Sw(isElMat);
       end
-    end
-
-    function [lw,dlw] = computeMobility(obj,p)
-      % COMPUTEMOBILITY compute the mobility and its derivatives
-      % for the upstream elements for each face
-      nIntFaces = length(obj.upElem);
-      lw = zeros(nIntFaces,1);
-      dlw = zeros(nIntFaces,1);
-      cells = obj.grid.cells;
-      matUpElem = cells.tag(obj.upElem);
-      mat = obj.domain.materials;
-      for m = 1:cells.nTag
-        isElMat = matUpElem == m;
-        p = p(obj.upElem(isElMat));
-        [lw(isElMat), dlw(isElMat)] = mat.getMaterial(m).PorousRock.Curves.computeRelativePermeability(p);
-      end
-      mu = mat.getFluid().getDynViscosity();
-      lw = lw/mu;
-      dlw = dlw/mu;
     end
 
     function [lpt, dlpt] = computeMobilityBoundary(obj,pcells,pface,faceId)
@@ -297,7 +297,6 @@ classdef VariablySaturatedFlow < SinglePhaseFlowFVTPFA
       [Sw,dSw,d2Sw] = computeSaturation(obj,p);
       dSw = - dSw;
       [lw,dlw] = computeMobility(obj,p);
-      dlw = - dlw;
     end
 
     function Jh = computeJacobianPartJhNewton(obj,pTau,dMob)
