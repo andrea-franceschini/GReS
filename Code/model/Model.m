@@ -60,7 +60,7 @@ classdef Model < handle
       end
 
       for i = 1:numel(obj.interfaces)
-        obj.interfaces(i).assembleSystem();
+        obj.interfaces(i).assembleSystem(dt);
       end
 
     end

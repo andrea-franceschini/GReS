@@ -128,7 +128,7 @@ classdef SolidMechanicsContact < MortarContinuity
 
 
 
-    function assembleConstraint(obj)
+    function assembleConstraint(obj,varargin)
 
       % reset the jacobian blocks
 
