@@ -148,15 +148,28 @@ classdef SedimentsMap < handle
           if ~ismissing(item)
             if checkMat(item.materialFlag)
               ref=item.value;
-              xpos = 1:obj.dim(1);
-              ypos = 1:obj.dim(2);
-              polyXA = (xpos-obj.dim(1))/(1-obj.dim(1));
-              polyXB = (xpos-1)/(obj.dim(1)-1);
-              polyYA = (ypos-obj.dim(2))/(1-obj.dim(2));              
-              polyYB = (ypos-1)/(obj.dim(2)-1);              
+
+              % Normalized spatial coordinates
+              xpos = linspace(0,1,obj.dim(1));
+              ypos = linspace(0,1,obj.dim(2));
+
+              % Handle single-cell dimensions
+              if obj.dim(1) == 1
+                xpos = 0.5;
+              end
+              if obj.dim(2) == 1
+                ypos = 0.5;
+              end
+
+              % Bilinear interpolation coefficients
+              polyXA = 1-xpos;
+              polyXB = xpos;
+              polyYA = 1-ypos;
+              polyYB = ypos;
               values = ref(1)*polyXA'.*polyYA + ref(2)*polyXB'.*polyYA ...
                 + ref(3)*polyXA'.*polyYB + ref(4)*polyXB'.*polyYB;
-              map(:, item.materialFlag) = values(:);
+
+              map(:,item.materialFlag) = values(:);
               checkMat(item.materialFlag) = false;
             end
           end

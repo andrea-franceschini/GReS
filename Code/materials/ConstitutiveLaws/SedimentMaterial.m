@@ -132,88 +132,79 @@ classdef SedimentMaterial < matlab.mixin.Copyable
       void = void_Ref - Cc.*log10(stress./stress_Ref);
     end
 
-    % % % function dvoid = getDeltaVoidRatio(Scurr,Sprev,Sp,Cc,Cr)
-    % % %   % Return the variation in void ratio
-    % % %   Scurr=abs(Scurr);
-    % % %   Sprev=abs(Sprev);
-    % % %   Sp=abs(Sp);
-    % % %
-    % % %   ndofs = length(Scurr);
-    % % %   map1 = Scurr < Sp;
-    % % %   map2 = Sprev >= Sp;
-    % % %   map3 = and((~map1),(~map2));
-    % % %
-    % % %   dvoid = zeros(ndofs,1);
-    % % %   dvoid(map1) = -Cr(map1).*log10(Scurr(map1)./Sprev(map1));
-    % % %   dvoid(map2) = -Cc(map2).*log10(Scurr(map2)./Sprev(map2));
-    % % %   dvoid(map3) = -Cr(map3).*log10(Sp(map3)./Sprev(map3)) ...
-    % % %     - Cc(map3).*log(Scurr(map3)./Sp(map3));
-    % % % end
-
-    % % % function de = getDevVoidRatio(sCurr,sPrev,sCons,Cc,Cr)
-    % % %   % Return the variation in void ratio
-    % % %   ndofs = length(sCurr);
-    % % %   flag = ndofs==length(sPrev);
-    % % %   flag = and(flag,ndofs==length(sCons));
-    % % %   flag = and(flag,ndofs==length(Cc));
-    % % %   flag = and(flag,ndofs==length(Cr));
-    % % %   if ~flag, return; end
-    % % %   % map = sCurr > 0; % Select only the positive stress.
-    % % %   map = sign(sCurr) == sign(sPrev); % Select only the positive stress.
-    % % %   map1 = and(sCurr <= sCons,map);
-    % % %   map2 = and(sPrev >= sCons,map);
-    % % %   map3 = and((~map1),(~map2));
-    % % %
-    % % %   de = zeros(ndofs,1);
-    % % %   de(map1) = -Cr(map1)./(log(10)*sCurr(map1));
-    % % %   de(map2) = -Cc(map2)./(log(10)*sCurr(map2));
-    % % %   de(map3) = -Cc(map3)./(log(10)*sCurr(map3));
-    % % % end
-
     function map = curveBranch(S,Sp,S1,S2)
       map(:,1) = S < S1;
       map(:,2) = (S >= S1) & (S <= Sp);
       map(:,3) = (S > Sp) & (S <= S2);
       map(:,4) = S > S2;
-      % count = [sum(map(:,1)),sum(map(:,2)),sum(map(:,3)),sum(map(:,4))];
     end
 
     function void = computeVoid(S,Sp,ep,map,mat)
       void = zeros(length(S),1);
-      if any(map(:,1))
-        void(map(:,1)) = (1+mat.e1(map(:,1))).*exp(mat.cbmin(map(:,1)).*(mat.S1(map(:,1))-S(map(:,1))))-1;
+
+      % Branch 1: Linear recompression
+      loc = map(:,1);
+      if any(loc)
+        e1 = ep(loc) - mat.Cr(loc).*log10(mat.S1(loc)./Sp(loc));
+        cbmin = mat.Cr(loc)./(log(10)*mat.S1(loc).*(1+e1));
+        void(loc) = (1+e1).*exp(cbmin.*(mat.S1(loc)-S(loc)))-1;
       end
-      if any(map(:,2))
-        void(map(:,2)) = ep(map(:,2))-mat.Cr(map(:,2)).*log10(S(map(:,2))./Sp(map(:,2)));
+
+      % Branch 2: Logarithmic recompression
+      loc = map(:,2);
+      if any(loc)
+        void(loc) = ep(loc)-mat.Cr(loc).*log10(S(loc)./Sp(loc));
       end
-      if any(map(:,3))
-        void(map(:,3)) = ep(map(:,3))-mat.Cc(map(:,3)).*log10(S(map(:,3))./Sp(map(:,3)));
+
+      % Branch 3: Virgin compression
+      loc = map(:,3);
+      if any(loc)
+        void(loc) = ep(loc)-mat.Cc(loc).*log10(S(loc)./Sp(loc));
       end
-      if any(map(:,4))
-        void(map(:,4)) = mat.emin(map(:,4))+(mat.e2(map(:,4))-mat.emin(map(:,4))).*exp(mat.kDecay(map(:,4)).*(mat.S2(map(:,4))-S(map(:,4))));
+
+      % Branch 4: Exponential compression
+      loc = map(:,4);
+      if any(loc)
+        e2 = ep(loc) - mat.Cc(loc).*log10(mat.S2(loc)./Sp(loc));
+        kDecay = mat.Cc(loc)./(log(10)*mat.S2(loc).*(e2-mat.emin(loc)));
+        void(loc) = mat.emin(loc)+(e2-mat.emin(loc)).*exp(kDecay.*(mat.S2(loc)-S(loc)));
       end
     end
 
-    function cb = computeOedo(S,void,map,mat)
-      cb = zeros(length(S),1);
-      if any(map(:,1))
-        cb(map(:,1)) = mat.Cr(map(:,1))./(log(10)*mat.S1(map(:,1)));
-      end
-      if any(map(:,2))
-        cb(map(:,2)) = mat.Cr(map(:,2))./(log(10)*S(map(:,2)));
-      end
-      if any(map(:,3))
-        cb(map(:,3)) = mat.Cc(map(:,3))./(log(10)*S(map(:,3)));
-      end
-      if any(map(:,4))
-        cb(map(:,4)) = (mat.Cc(map(:,4)).*exp(mat.kDecay(map(:,4)).*(mat.S2(map(:,4))-S(map(:,4)))))./(log(10)*mat.S2(map(:,4)));
+    function cb = computeOedo(S,Sp,ep,void,map,mat)
+      cb = zeros(size(S));
+      voidDiff = 1 + void;
+
+      % Branch 1: Linear recompression
+      loc = map(:,1);
+      if any(loc)
+        e1 = ep(loc) - mat.Cr(loc).*log10(mat.S1(loc)./Sp(loc));
+        cb(loc) = mat.Cr(loc)./(log(10)*mat.S1(loc));
+        voidDiff(loc) = 1 + e1;
       end
 
-      voidDiff = 1+void;
-      if any(map(:,1))
-        voidDiff(map(:,1))=1+mat.e1(map(:,1));
+      % Branch 2: Logarithmic recompression
+      loc = map(:,2);
+      if any(loc)
+        cb(loc) = mat.Cr(loc)./(log(10)*S(loc));
       end
-      cb=cb./voidDiff;
+
+      % Branch 3: Virgin compression
+      loc = map(:,3);
+      if any(loc)
+        cb(loc) = mat.Cc(loc)./(log(10)*S(loc));
+      end
+
+      % Branch 4: Exponential compression
+      loc = map(:,4);
+      if any(loc)
+        e2 = ep(loc) - mat.Cc(loc).*log10(mat.S2(loc)./Sp(loc));
+        kDecay = mat.Cc(loc)./(log(10)*mat.S2(loc).*(e2 - mat.emin(loc)));
+        cb(loc) = kDecay*(void(loc)-mat.emin(loc));
+      end
+
+      % Normalize the oedometric compressibility
+      cb = cb./voidDiff;
     end
 
     function graphVoidOedo(mat,range,pts)
