@@ -11,7 +11,7 @@ classdef EvolvingGrid < SolutionScheme
     physics
     isBackStep = false
     freezeAt
-    startPrediction
+    startPrediction = struct('tIni',[],'reFreezeAt',[])
   end
 
   properties (Access = private)
@@ -98,9 +98,16 @@ classdef EvolvingGrid < SolutionScheme
       end
 
       if ~ismissing(params.predictAt)
-        obj.startPrediction = params.predictAt;
-        tmp = obj.domains.physicsSolvers(obj.domains.solverNames);
-        tmp.spredict = params.predictAt;
+        if ~isstruct(params.predictAt)
+          obj.startPrediction.tIni = params.predictAt;
+          tmp = obj.domains.physicsSolvers(obj.domains.solverNames);
+          tmp.spredict = params.predictAt;
+        else
+          obj.startPrediction.tIni = params.predictAt.tIni;
+          obj.startPrediction.reFreezeAt = params.predictAt.reFreezeAt;
+          tmp = obj.domains.physicsSolvers(obj.domains.solverNames);
+          tmp.spredict = params.predictAt.tIni;
+        end
       end
 
       obj.freezeAt = params.freezeCbAt;
@@ -179,6 +186,12 @@ classdef EvolvingGrid < SolutionScheme
           obj.attemptedReset = false;
         end
         obj.isBackStep = false;
+      end
+
+      if ~isempty(obj.startPrediction.tIni)
+        if ~isempty(obj.startPrediction.reFreezeAt) & obj.t > obj.startPrediction.tIni
+          obj.freezeAt = obj.startPrediction.reFreezeAt;
+        end
       end
 
       % Configure freezing for the next time-step attempt
