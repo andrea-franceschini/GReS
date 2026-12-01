@@ -183,6 +183,8 @@ classdef SinglePhaseFlowFVTPFA < SinglePhaseFlow
 
       bcFld = bc.getField(bcId);
       type = bc.getType(bcId);
+
+      dt = obj.getState.time - obj.getStateOld.time;
       %
       % ents = bc.getTargetEntities(bcId);
       % vals = bc.getVals(bcId,t);
@@ -211,7 +213,7 @@ classdef SinglePhaseFlowFVTPFA < SinglePhaseFlow
             dz = cells.center(ents,3) - faces.center(faceId,3);
             potential = (p(ents) - srcVal) + gamma*dz;
             q = dirJ.*potential;
-            vals = [dirJ,q];
+            vals = dt*[dirJ,q];
           case 'seepage'
             gamma = mat.getFluid().getSpecificWeight();
             assert(gamma>0.,'To impose Seepage boundary condition is necessary the fluid specify weight be bigger than zero!');
@@ -225,7 +227,7 @@ classdef SinglePhaseFlowFVTPFA < SinglePhaseFlow
             tr = obj.trans(faceId);
             dz = cells.center(ents,3) - faces.center(faceId,3);
             q = 1/mu*tr.*(p(ents) - v) + gamma*dz;
-            vals = [1/mu*tr,q];
+            vals = dt*[1/mu*tr,q];
         end
 
       else
@@ -280,6 +282,8 @@ classdef SinglePhaseFlowFVTPFA < SinglePhaseFlow
 
       bcDofs = bcDofs(~id,:);
       bcVals = bcVals(~id,:);
+
+      dt = obj.getState.time - obj.getStateOld.time;
 
       % BCs imposition for finite volumes - boundary flux
       if size(bcVals,2) == 2
