@@ -328,6 +328,22 @@ classdef DomainManagerSedimentation < handle
       end
     end
 
+    function colHeig = getColHeight(obj,deform)
+      dz = obj.dl(:,3);
+      ncols = prod(obj.ncells(1:2));
+      colHeig = zeros(ncols,1);
+      count = 1;
+      dL = dz+deform;
+      for j=1:obj.ncells(2)
+        for i=1:obj.ncells(1)
+          dofs = obj.dof(i,j,:);
+          dofs = dofs(dofs~=0);
+          colHeig(count)=sum(dL(dofs));
+          count=count+1;
+        end
+      end
+    end
+
     % future functions to new way to treat connectives
     % % % % function getConnectivity(obj,deform)
     % % % %   % Make connections in the z direction

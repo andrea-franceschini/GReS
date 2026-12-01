@@ -11,6 +11,7 @@ classdef EvolvingGrid < SolutionScheme
     physics
     isBackStep = false
     freezeAt
+    startPrediction
   end
 
   properties (Access = private)
@@ -86,6 +87,7 @@ classdef EvolvingGrid < SolutionScheme
                        'domains',Discretizer.empty,...
                        'growprint',0,...
                        'intervalprint',missing,...
+                       'predictAt',missing,...
                        'freezeCbAt',double.empty);
       params = readInput(default,varargin{:});
 
@@ -93,6 +95,12 @@ classdef EvolvingGrid < SolutionScheme
       obj.domains = params.domains;
       if ~ismissing(params.output)
         obj.output = params.output;
+      end
+
+      if ~ismissing(params.predictAt)
+        obj.startPrediction = params.predictAt;
+        tmp = obj.domains.physicsSolvers(obj.domains.solverNames);
+        tmp.spredict = params.predictAt;
       end
 
       obj.freezeAt = params.freezeCbAt;
@@ -233,7 +241,7 @@ classdef EvolvingGrid < SolutionScheme
           pos = obj.output.timeID + obj.printCount;
           obj.printVTK(fac,outTime,pos);
           obj.printList(pos)=outTime;
-          print = true;
+          % print = true;
 
           % write results to MAT-file
           obj.printMAT(fac,pos);

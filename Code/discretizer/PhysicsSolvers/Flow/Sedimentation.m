@@ -36,6 +36,9 @@ classdef Sedimentation < PhysicsSolver
 
     cellMatBranch
     cbFreeze = false
+
+    spredict
+    slr = []
   end
 
   properties (Access = protected)
@@ -85,6 +88,7 @@ classdef Sedimentation < PhysicsSolver
       % set the variables for the states.
       state = getState(obj);
       state.newcells = 0;
+      state.dt = 0;
 
       state.pressure = zeros(ncells,1);
       state.stress = zeros(ncells,1);
@@ -100,7 +104,19 @@ classdef Sedimentation < PhysicsSolver
       state.sedmRate = zeros(ncells,obj.nmat);
       state.sedmAcc  = zeros(ncells,obj.nmat);
 
+      state.slr = 0;
+      state.columnheight = zeros(ncells,1);
+      state.CorSlr = zeros(ncells,1);
+
       setState(obj,state)
+
+      if isfield(input,"SeaLevelRise")
+        opts = delimitedTextImportOptions('NumVariables', 2, 'Delimiter', ' ');
+        opts.ConsecutiveDelimitersRule = 'join';
+        opts.LeadingDelimitersRule = 'ignore';
+        opts.VariableTypes = {'double', 'double'};
+        obj.slr = readmatrix(input.SeaLevelRise.file, opts);
+      end
     end
 
     function initialize(obj)
@@ -120,11 +136,21 @@ classdef Sedimentation < PhysicsSolver
       dofs = 1:obj.mdof.ndofs;
       state = getState(obj);
       stateOld = getStateOld(obj);
+      state.dt = state.time-stateOld.time;
 
       % Finding the sedimentation rate
       t0 = stateOld.time;
       dt = state.time-t0;
-      state.sedmRate = getSedimentationMap(obj.sedimentHistory,t0,dt);
+      sedm = getSedimentationMap(obj.sedimentHistory,t0,dt);
+      if and(t0>=obj.spredict, ~isempty(obj.slr))
+        sedmSum = sum(sedm,2);
+        flag = sedmSum == 0;
+        sedmSum(flag) = 1;
+        [sedm, state.slr,state.columnheight,state.CorSlr] = computeSedmSLR( obj,...
+          t0-obj.spredict,dt,sedm./sedmSum);
+      end
+      state.sedmRate = sedm;
+
       [dS,dSp,e,ep] = computeSedmProps(obj,state.sedmRate);
       updateSedmProps(obj.mdof,dS,dSp,e,ep);
 
@@ -375,6 +401,10 @@ classdef Sedimentation < PhysicsSolver
       obj.domain.outstate.results(tID).stress = outPrint.stress;
       obj.domain.outstate.results(tID).strain = outPrint.strain;
       obj.domain.outstate.results(tID).compaction = outPrint.comp;
+
+      obj.domain.outstate.results(tID).slr = outPrint.slr;
+      obj.domain.outstate.results(tID).columnheight = outPrint.columnheight;
+      obj.domain.outstate.results(tID).corSlr = outPrint.CorSlr;
     end
 
     function [cellStr,pointStr] = buildPrintStruct(obj,state)
@@ -499,6 +529,50 @@ classdef Sedimentation < PhysicsSolver
       end
     end
 
+     function [sedm,slrTx,trueColHeig,corSlr] = computeSedmSLR(obj,t0,dt,fract)
+      % Compute the amount of sediment necessary for predict using the sea level rising
+
+      % Finding the amount of sediment in function of the SLR
+      tf = t0 + dt;
+
+      % Linear interpolation with extrapolation
+      slr0 = interp1(obj.slr(:,1), obj.slr(:,2), t0, 'linear', 'extrap');
+      slrF = interp1(obj.slr(:,1), obj.slr(:,2), tf, 'linear', 'extrap');
+      slrTx = max(0,(slrF+slr0)/2);
+
+      % slrTx = interp1(obj.slr(:,1), obj.slr(:,2), tf, 'linear', 'extrap');
+
+      % Correction necessary from the previous prediction
+      % trueColHeig = getColHeight(obj.mdof,obj.coordZ,...
+      %   getStateOld(obj,'cellDefm'),sum(getStateOld(obj,'sedmAcc'),2));
+      % trueColHeig = getColHeight(obj.mdof,obj.coordZ,...
+      %   getStateOld(obj,'strainAcc'),sum(getStateOld(obj,'sedmAcc'),2));
+      % trueColHeig = getColHeight(obj.mdof,obj.cellDims(:,3),...
+      %   getStateOld(obj,'strainAcc'));
+      trueColHeig = getColHeight(obj.mdof,getStateOld(obj,'cellDefm'));
+
+      % Correction from the previous prediction
+      corSlr = zeros(size(trueColHeig));
+      if t0 ~= 0
+        predColHeig = getStateOld(obj,'columnheight') + getStateOld(obj,'dt')*getStateOld(obj,'slr');
+
+        % limit the correction to be only positive
+        % corSlr = max(0,predColHeig-trueColHeig);
+
+        % limit the correction to be only positive and smaller than SLR
+        corSlr = min(max(0,predColHeig-trueColHeig),slrTx);
+
+        % limit the correction to be in relation of SLR
+        % corSlr = predColHeig - trueColHeig;        
+        % corSlr(corSlr < 0.01*slrTx) = 0;
+        % corSlr(corSlr < 0) = 0;
+        % corSlr = min(corSlr, 1*slrTx);
+      end
+
+      % Convert sediment thickness into sedimentation rate
+      sedm = (slrTx+corSlr/dt).*fract;
+    end
+
     function [dS,dSp,e,ep] = computeSedmProps(obj,sedm)
       % COMPUTESEDMPROPS Computes the initial mechanical properties of
       % deposited sediment based on its material composition.
@@ -587,6 +661,10 @@ classdef Sedimentation < PhysicsSolver
       data.poro = state.e./(1+state.e);
       data.cb = state.cb;
       data.comp = -getComp(obj.mdof,state.cellDefm);
+
+      data.slr = state.slr;
+      data.CorSlr = state.CorSlr;
+      data.columnheight = state.columnheight;
     end
 
     % Homogenization of the cells
