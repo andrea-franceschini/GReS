@@ -216,6 +216,7 @@ classdef SedimentsMap < handle
       if isequal(obj.dim, data.division)
         values = val_ref;
       else
+        mapDim = data.division;
         m = mapDim(1);
         n = mapDim(2);
         nx = obj.dim(1);
