@@ -120,14 +120,14 @@ classdef linearSolver < handle
       systemSize = 0
 
       % SAM object
-      useSAM = false
+      useSAM = 'none'
       SAM = []
 
       % Params struct
       params
 
       % .mat export settings for SolveSingle
-      saveMatType = 'none'
+      saveMatType = 'all'
       saveMatSolves = []
    end
 
@@ -174,6 +174,15 @@ classdef linearSolver < handle
             end
 
             obj.generalsolver = generalsolver;
+
+            if isfield(generalsolver.simparams.linSolverParams, 'useSAM')
+               val = char(generalsolver.simparams.linSolverParams.useSAM);
+               if ~any(strcmpi(val, {'left', 'right', 'none'}))
+                  error('linearSolver:InvalidUseSAM', ...
+                     'Invalid useSAM option ''%s''. Expected ''left'', ''right'', or ''none''.', val);
+               end
+               obj.useSAM = lower(val);
+            end
 
             % Create the preconditioner object, check if the physics is supported
             [obj.Prec,obj.ChronosFlag, scalingFlag] = obj.choosePrec(obj.DEBUGflag,generalsolver,physname);
@@ -243,7 +252,7 @@ classdef linearSolver < handle
       % Function to get the total time taken by the linear solver for
       % preconditioner computation and solve step
       function tot = getTotalTime(obj)
-         if ~obj.useSAM || ~obj.ChronosFlag
+         if strcmpi(obj.useSAM, 'none') || ~obj.ChronosFlag
             obj.SAM.CompLin = zeros(size(obj.precCompLin));
          end
          tot = obj.aTimeComp+obj.aTimeSolve+sum(obj.SAM.CompLin);

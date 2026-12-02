@@ -169,7 +169,7 @@ classdef hypredrive < precRecycle
 
       function recomputeSAM(~, linsolver, ~, ~)
          % Reject SAM explicitly since hypredrive does not model SAM recycling
-         if linsolver.useSAM
+         if ~strcmpi(linsolver.useSAM, 'none')
             error('hypredrive:SAMNotSupported', ...
                'SAM is not supported with the hypredrive recycle strategy.');
          end

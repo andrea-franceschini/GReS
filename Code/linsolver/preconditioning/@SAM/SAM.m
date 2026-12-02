@@ -68,18 +68,45 @@ classdef SAM < preconditioner
       A = Compute(obj,A,sym,varargin)
 
       % Getter for the function handle to apply the left preconditioner
-      function x = ApplyLeft(obj,b,varargin)
+      function x = ApplySAMLeft(obj,b,varargin)
          if nargin < 3
             error('Not enough arguments for SAM apply Left');
          end
          Prec = varargin{1};
 
+         x = sam_apply_left(obj.N, Prec.Apply_L, b);
+      end
+
+      % Getter for the function handle to apply the left preconditioner
+      function x = ApplySAMRight(obj,b,varargin)
+         if nargin < 3
+            error('Not enough arguments for SAM apply Left');
+         end
+         Prec = varargin{1};
+
+         x = sam_apply_right(obj.N, Prec.Apply_L, b);
+      end
+
+      % Getter for the function handle to apply the left preconditioner
+      function x = ApplyLeft(obj,b,varargin)
+         if nargin < 4
+            error('Not enough arguments for SAM apply Left');
+         end
+         Prec = varargin{1};
+         position = varargin{2};
+
          % Sanity check
          if isempty(obj.N)
             error('SAM needs to be non empty');
          end
-         
-         x = sam_apply_left(obj.N, Prec.Apply_L, b);
+
+         if strcmpi(position,'left')
+            x = obj.ApplySAMLeft(b,Prec);
+         elseif strcmpi(position,'right')
+            x = obj.ApplySAMRight(b,Prec);
+         else
+            error('wrong input for ApplyLeft in SAM compute');
+         end
       end
 
       % Getter for the function handle to apply the right preconditioner
@@ -109,7 +136,7 @@ classdef SAM < preconditioner
       % Reset after preconditioner computation
       function reset(obj)
          % Reset only if needed
-         if obj.useSAM
+         if ~strcmpi(obj.useSAM,'none')
             obj.N = [];
             obj.requestComp = false;
             obj.nSolveSinceLastComp = 0;
@@ -120,7 +147,7 @@ classdef SAM < preconditioner
       % Get old matrix
       function getOldMat(obj,A0,symm)
          % Save only if needed
-         if obj.useSAM
+         if ~strcmpi(obj.useSAM,'none')
             obj.A0 = A0;
             obj.A0Sym = symm;
          end

@@ -90,7 +90,7 @@ classdef chronosRecycle < precRecycle
 
       function recomputeSAM(obj, linsolver, sam, Tend)
          % Build initial SAM on mild prec degradation and recycle active SAM via same break-even rule
-         if ~linsolver.useSAM
+         if strcmpi(linsolver.useSAM, 'none')
             return
          end
 

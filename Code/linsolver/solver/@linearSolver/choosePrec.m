@@ -40,7 +40,7 @@ function [Prec,ChronosFlag,scalingFlag] = choosePrec(obj,debugflag,generalsolver
       if ~multiPhysFlag && ~multiDomFlag
          Prec = growing(debugflag,generalsolver,physname);
          ChronosFlag = true;
-         obj.useSAM = false;
+         obj.useSAM = 'none';
          obj.SAM = [];
          return;
       else

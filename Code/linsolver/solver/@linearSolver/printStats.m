@@ -22,7 +22,7 @@ function varargout = printStats(obj, varargin)
 %   'ew' - Explicitly display Eisenstat-Walker statistics table regardless of level.
 
    % Allocate zero SAM timings if Semi-Algebraic Multigrid was not active
-   if ~obj.useSAM
+   if strcmpi(obj.useSAM, 'none')
       obj.SAM.CompLin = zeros(size(obj.precCompLin));
    end
 
@@ -73,15 +73,15 @@ function varargout = printStats(obj, varargin)
    end
 
    % Print Eisenstat-Walker statistics if active and requested
-   if showEW && verbosity > 0 && ~isempty(obj.convStrat)
-      obj.convStrat.printStats();
+   if showEW && verbosity > 0 && ~isempty(obj.toleranceStrategy)
+      obj.toleranceStrategy.printStats();
    end
 
    % Print summary statistics for verbosity >= 1
    if verbosity >= 1
       fprintf('Average Preconditioner computation time = %e\n', obj.aTimeComp / max(1, obj.nComp));
       fprintf('Preconditioner computed %d times\n', numel(obj.whenComputed));
-      if obj.useSAM
+      if ~strcmpi(obj.useSAM, 'none')
          nnzSAMcomp = nnz(obj.SAM.CompLin);
          fprintf('Average SAM computation time = %e\n', sum(obj.SAM.CompLin) / max(1, nnzSAMcomp));
          fprintf('SAM computed %d times\n', nnzSAMcomp);
@@ -189,7 +189,7 @@ function activeCols = getTableColumns(obj, verbosity)
              'getValue', @(o, i) formatNum('%.2e', o.scaledTolLin, i, 9)), ...
       struct('name', 'DeltaT', 'width', 8, 'minVerb', 3, 'isAvail', @() hasDeltaT, ...
              'getValue', @(o, i) formatNum('%.2e', o.Delta_T, i, 8)), ...
-      struct('name', 'SAMTime', 'width', 8, 'minVerb', 4, 'isAvail', @() obj.useSAM, ...
+      struct('name', 'SAMTime', 'width', 8, 'minVerb', 4, 'isAvail', @() ~strcmpi(obj.useSAM, 'none'), ...
              'getValue', @(o, i) formatNum('%.2e', o.SAM.CompLin, i, 8)), ...
       struct('name', 'Symm', 'width', 7, 'minVerb', 4, 'isAvail', @() true, ...
              'getValue', @(o, i) formatNum('%.1e', o.symFlagLin, i, 7)) ...
@@ -228,7 +228,7 @@ function str = formatPrecTime(obj, idx)
    if idx <= numel(obj.precCompLin)
       val = obj.precCompLin(idx);
    end
-   if obj.useSAM && idx <= numel(obj.SAM.CompLin)
+   if ~strcmpi(obj.useSAM,'none') && idx <= numel(obj.SAM.CompLin)
       val = val + obj.SAM.CompLin(idx);
    end
    str = sprintf('%.2e', val);

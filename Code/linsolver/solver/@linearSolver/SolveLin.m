@@ -93,7 +93,7 @@ function [x,flag] = SolveLin(obj,A,b,time,nonlinIter)
    if globalsymm == true && obj.Prec.PrecSym == false
       obj.requestPrecComp = true;
    end
-   if globalsymm == true && obj.SAM.PrecSym == false && obj.useSAM
+   if globalsymm == true && obj.SAM.PrecSym == false && ~strcmpi(obj.useSAM,'none')
       obj.SAM.requestComp = true;
    end
 
