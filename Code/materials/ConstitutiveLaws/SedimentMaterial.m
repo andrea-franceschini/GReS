@@ -200,7 +200,7 @@ classdef SedimentMaterial < matlab.mixin.Copyable
       if any(loc)
         e2 = ep(loc) - mat.Cc(loc).*log10(mat.S2(loc)./Sp(loc));
         kDecay = mat.Cc(loc)./(log(10)*mat.S2(loc).*(e2 - mat.emin(loc)));
-        cb(loc) = kDecay*(void(loc)-mat.emin(loc));
+        cb(loc) = kDecay.*(void(loc)-mat.emin(loc));
       end
 
       % Normalize the oedometric compressibility
