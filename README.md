@@ -37,7 +37,6 @@ Once the compiler is configured, compile all the required MEX functions by runni
 
 The compilation is generally required only once, after downloading GReS for the first time.
 However, recompilation may be necessary if the MEX source files are modified or if the MATLAB version or operating system changes.
-
 Once the initialization and compilation are complete, GReS is ready to run simulations.
 
 ## Tutorials and examples
