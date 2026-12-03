@@ -16,9 +16,7 @@ We invite you to explore GReS and leverage its powerful capabilities for your ge
 Before using GReS, its directories must be added to the MATLAB search path.
 To do so, navigate to the GReS root directory in MATLAB and run:
 
-​```matlab
-initGReS
-​```
+​```initGReS​```
 
 This command initializes the GReS environment and makes its functions and classes accessible from any working directory.
 
@@ -31,15 +29,11 @@ MEX functions provide an interface between MATLAB and compiled C++ code, allowin
 
 Before compiling, ensure that MATLAB is configured to use a supported C++ compiler. To configure or verify the compiler, run:
 
-​```matlab
-mex -setup C++
-​```
+​```mex -setup C++​```
 
 Once the compiler is configured, compile all the required MEX functions by running:
 
-​```matlab
-compileAll
-​```
+​```compileAll​```
 
 The compilation is generally required only once, after downloading GReS for the first time. However, recompilation may be necessary if the MEX source files are modified or if the MATLAB version or operating system
 changes.
