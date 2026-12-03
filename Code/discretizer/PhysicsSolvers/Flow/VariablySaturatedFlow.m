@@ -94,11 +94,11 @@ classdef VariablySaturatedFlow < SinglePhaseFlowFVTPFA
       end
     end
 
-    function writeSolution(obj,fac,tID)
+    function values = writeSolution(obj,fac)
       state = obj.domain.state.interpolate(fac);
 
-      obj.domain.outstate.results(tID).pressure = state.pressure;
-      obj.domain.outstate.results(tID).saturation = state.saturation;
+      values.pressure = state.pressure;
+      values.saturation = state.saturation;
     end
 
     function [ents,vals] = getBC(obj,bcId,t)

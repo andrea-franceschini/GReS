@@ -150,11 +150,11 @@ classdef MeshTyingTPFA < InterfaceSolver
     end
 
 
-    function writeSolution(obj,fac,tID)
+    function values = writeSolution(obj,fac)
 
       p = obj.state.interpolate(fac,"interfacePressure");
 
-      obj.outstate.results(tID).interfacePressure = p;
+      values.interfacePressure = p;
 
     end
 

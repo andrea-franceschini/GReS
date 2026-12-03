@@ -368,12 +368,14 @@ classdef BiotFullyCoupled < PhysicsSolver
 
     end
 
-    function writeSolution(obj,fac,tID)
-
-      obj.flowSolver.writeSolution(fac,tID);
-      obj.mechSolver.writeSolution(fac,tID);
-
-
+    function values = writeSolution(obj,fac)
+      values = obj.flowSolver.writeSolution(fac);
+      mechanics = obj.mechSolver.writeSolution(fac);
+      fields = fieldnames(mechanics);
+      for i = 1:numel(fields)
+        name = fields{i};
+        values.(name) = mechanics.(name);
+      end
     end
 
 

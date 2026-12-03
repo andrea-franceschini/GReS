@@ -205,7 +205,7 @@ classdef EvolvingGrid < SolutionScheme
         obj.printVTK(fac,obj.tOld,pos);
 
         % write results to MAT-file
-        obj.printMAT(fac,pos);
+        obj.printMAT(fac,pos,obj.tOld);
 
         % update the print
         obj.printList(pos)=obj.tOld;
@@ -236,7 +236,7 @@ classdef EvolvingGrid < SolutionScheme
           print = true;
 
           % write results to MAT-file
-          obj.printMAT(fac,pos);
+          obj.printMAT(fac,pos,outTime);
 
           % move to next print time
           obj.output.timeID = obj.output.timeID + 1;
@@ -277,9 +277,12 @@ classdef EvolvingGrid < SolutionScheme
       end
     end
 
-    function printMAT(obj,fac,timeID)
+    function printMAT(obj,fac,timeID,outTime)
       if obj.output.writeSolution
-        obj.physics.writeSolution(fac,timeID);
+        domain = obj.physics.domain;
+        value = struct();
+        value.(domain.getOutName()) = domain.writeSolution(fac);
+        obj.results(timeID) = struct('time',outTime,'value',value);
       end
     end
 
@@ -287,7 +290,7 @@ classdef EvolvingGrid < SolutionScheme
       if ~isempty(obj.output)
         obj.output.savePvd(obj.printList);
 
-        obj.output.saveHistory;
+        obj.saveHistory();
       end
     end
 

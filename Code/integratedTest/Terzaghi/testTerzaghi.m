@@ -90,8 +90,9 @@ function validate(solver)
 
 [pAnalytical,uAnalytical] = computeAnalyticalSolution(solver,-10);
 
-pNumerical = [solver.output.results.pressure];
-uNumerical = [solver.output.results.displacements];
+domainResults = solver.getResults([],"Domain_1");
+pNumerical = [domainResults.pressure];
+uNumerical = [domainResults.displacements];
 
 
 for i = 1:numel(solver.output.timeList)

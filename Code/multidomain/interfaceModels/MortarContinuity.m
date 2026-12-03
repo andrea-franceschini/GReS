@@ -243,11 +243,12 @@ classdef MortarContinuity < Constraint
     end
 
 
-    function writeSolution(obj,fac,tID)
+    function values = writeSolution(obj,fac)
 
       interf = obj.interface;
+      values = struct();
       for field = reshape(obj.getField(),1,[])
-        interf.outstate.results(tID).(field) = interf.state.interpolate(fac,field);
+        values.(field) = interf.state.interpolate(fac,field);
       end
 
     end

@@ -173,11 +173,11 @@ classdef Poisson < PhysicsSolver
 
     end
 
-    function writeSolution(obj,fac,tID)
+    function values = writeSolution(obj,fac)
 
       u = obj.domain.state.interpolate(fac,obj.getField());
 
-      obj.domain.outstate.results(tID).(obj.getField()) = u;
+      values.(obj.getField()) = u;
     
     end
 

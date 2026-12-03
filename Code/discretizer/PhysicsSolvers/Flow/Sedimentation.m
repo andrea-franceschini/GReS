@@ -367,14 +367,13 @@ classdef Sedimentation < PhysicsSolver
       [cellData,pointData] = buildPrintStruct(obj,outPrint);
     end
 
-    function writeSolution(obj,fac,tID)
+    function values = writeSolution(obj,fac)
       outPrint = finalizeState(obj,fac);
-      obj.domain.outstate.results(tID).time = outPrint.time;
-      obj.domain.outstate.results(tID).pressure = outPrint.pres;
-      obj.domain.outstate.results(tID).porosity = outPrint.poro;
-      obj.domain.outstate.results(tID).stress = outPrint.stress;
-      obj.domain.outstate.results(tID).strain = outPrint.strain;
-      obj.domain.outstate.results(tID).compaction = outPrint.comp;
+      values.pressure = outPrint.pres;
+      values.porosity = outPrint.poro;
+      values.stress = outPrint.stress;
+      values.strain = outPrint.strain;
+      values.compaction = outPrint.comp;
     end
 
     function [cellStr,pointStr] = buildPrintStruct(obj,state)

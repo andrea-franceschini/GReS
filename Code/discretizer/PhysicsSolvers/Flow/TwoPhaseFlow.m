@@ -279,11 +279,11 @@ classdef TwoPhaseFlow < SinglePhaseFlowFVTPFA
       out = false;
     end
 
-    function writeSolution(obj,fac,tID)
+    function values = writeSolution(obj,fac)
       p = obj.domain.state.interpolate(fac,"pressure");
       sat = obj.domain.state.interpolate(fac,"saturation");
-      obj.domain.outstate.results(tID).pressure = p;
-      obj.domain.outstate.results(tID).saturation = sat;
+      values.pressure = p;
+      values.saturation = sat;
     end
 
 

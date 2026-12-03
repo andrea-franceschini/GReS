@@ -292,11 +292,11 @@ classdef MeshTying < InterfaceSolver
       end
     end
 
-    function writeSolution(obj,fac,tID)
+    function values = writeSolution(obj,fac)
 
       mult = obj.state.interpolate(fac,"multipliers");
 
-      obj.outstate.results(tID).multipliers = mult;
+      values.multipliers = mult;
 
     end
 

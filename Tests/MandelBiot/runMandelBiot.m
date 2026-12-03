@@ -103,8 +103,9 @@ if true
   nodesZ = nodesZ(ind);
 
   %Getting pressure and displacement solution for specified output times from MatFILE
-  press = [printUtils.results.pressure];
-  disp = [printUtils.results.displacements];
+  domainResults = solver.getResults([],"Domain_1");
+  press = [domainResults.pressure];
+  disp = [domainResults.displacements];
   pressNum = press(elemP,1:end);
   dispXNum = disp(3*nodesX-2,1:end);
   dispZNum = disp(3*nodesZ,1:end);

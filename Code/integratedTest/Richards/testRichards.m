@@ -71,7 +71,7 @@ solver = NonLinearImplicit('simulationparameters',simParam,...
 solver.simulationLoop();
 
 
-sol = solver.output.results;
+sol = solver.getResults([],"Domain_1");
 
 end
 

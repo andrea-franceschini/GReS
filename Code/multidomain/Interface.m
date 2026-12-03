@@ -15,6 +15,7 @@ classdef Interface < handle
     domains
     quadrature
     constraints
+    name = "Interface_"
     constraintNames = strings(1,0)
   end
 
@@ -27,6 +28,7 @@ classdef Interface < handle
       obj.domains = getInterfaceGrid(obj,input,varargin{:});
       obj.dofm = DoFManager(obj.grid);
       obj.state = State();
+
       obj.constraints = containers.Map('KeyType','char','ValueType','any');
 
     end
@@ -189,7 +191,7 @@ classdef Interface < handle
       end
 
       cellData = OutState.printMeshData(obj.grid,cellData);
-      obj.outstate.writeVTKfile(obj.vtmBlock,sprintf('Interface_%i',obj.id),...
+      obj.outstate.writeVTKfile(obj.vtmBlock,getOutName(obj),...
         obj.grid,time,pointData,cellData,[],[]);
       block = obj.vtmBlock;
     end
@@ -198,10 +200,19 @@ classdef Interface < handle
       block = obj.writeVTK(fac,time);
     end
 
-    function writeSolution(obj,fac,timeID)
-      obj.outstate.results(timeID).time = obj.outstate.timeList(timeID);
-      for name = obj.constraintNames
-        obj.getConstraint(name).writeSolution(fac,timeID);
+    function outName = getOutName(obj)
+      outName = strcat(obj.name,num2str(obj.id));
+    end
+
+    function values = writeSolution(obj,fac)
+      values = struct();
+      for solver = obj.constraintNames
+        contribution = obj.getConstraint(solver).writeSolution(fac);
+        fields = fieldnames(contribution);
+        for i = 1:numel(fields)
+          name = fields{i};
+          values.(name) = contribution.(name);
+        end
       end
     end
 
@@ -296,6 +307,9 @@ classdef Interface < handle
         optionArgs = varargin(2:end);
       end
       options = readInput(default,optionArgs{:});
+      if isfield(options,'name')
+        obj.name = string(options.name);
+      end
 
 
       % Process the Interface geometry according to three input formats

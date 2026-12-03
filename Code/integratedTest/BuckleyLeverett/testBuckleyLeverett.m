@@ -80,8 +80,9 @@ solver = NonLinearImplicit('model',Model(domain), ...
 solver.simulationLoop();
 
 %%
-results = out.results;
-assert(isequal([results.time],times),'Expected all backward-Euler endpoints.');
+results = solver.getResults([],"Domain_1");
+records = solver.getResults();
+assert(isequal([records.time],times),'Expected all backward-Euler endpoints.');
 s = [results.saturation];
 p = [results.pressure];
 qIn = WI(1)*mob(s(inj,:)).*(pIn-p(inj,:));

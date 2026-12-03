@@ -420,13 +420,13 @@ classdef EmbeddedFractureMechanics < PhysicsSolver
       out = false;
     end
 
-    function writeSolution(obj,fac,tID)
+    function values = writeSolution(obj,fac)
       jumpOld = getStateOld(obj,"fractureJump");
       jumpCurr = getState(obj,"fractureJump");
       tractionOld = getStateOld(obj,"traction");
       tractionCurr = getState(obj,"traction");
-      obj.domain.outstate.results(tID).fractureJump = jumpCurr*fac+jumpOld*(1-fac);
-      obj.domain.outstate.results(tID).traction = tractionCurr*fac+tractionOld*(1-fac);
+      values.fractureJump = jumpCurr*fac+jumpOld*(1-fac);
+      values.traction = tractionCurr*fac+tractionOld*(1-fac);
     end
 
     function [cellData,pointData] = writeVTK(obj,fac,time)

@@ -99,8 +99,9 @@ if true
   end
 
   %Getting pressure and displacement solution for specified time from MatFILE
-  press = [printUtils.results.pressure];
-  disp = [printUtils.results.displacements];
+  domainResults = solver.getResults([],"Domain_1");
+  press = [domainResults.pressure];
+  disp = [domainResults.displacements];
   pressplot = press(nodesP,1:end);
   dispplot = disp(3*nodesU,1:end);
 

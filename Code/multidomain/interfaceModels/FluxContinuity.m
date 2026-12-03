@@ -159,12 +159,11 @@ classdef FluxContinuity < Constraint
       pointData = struct('name',{},'data',{});
     end
 
-    function writeSolution(obj,fac,tID)
+    function values = writeSolution(obj,fac)
       field = obj.getField();
-      out = obj.interface.outstate;
       flux = obj.interface.state.interpolate(fac,field);
-      out.results(tID).(field) = flux;
-      out.results(tID).interfacePressure = obj.getInterfacePressure(fac,flux);
+      values.(field) = flux;
+      values.interfacePressure = obj.getInterfacePressure(fac,flux);
     end
 
     function tf = isLinear(obj)

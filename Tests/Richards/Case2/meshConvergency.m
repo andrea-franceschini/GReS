@@ -55,8 +55,9 @@ for i=1:length(meshList)
     nodesP = find(abs(grid.cells.center(:,1)-numb) < tol & abs(grid.cells.center(:,2)-numb) < tol);
 
     result(i).height = grid.cells.center(nodesP,3);
-    result(i).pressure = printUtils.results(1).pressure(nodesP);
-    result(i).saturation = printUtils.results(1).saturation(nodesP);
+    sample = solver.getResults(1,"Domain_1");
+    result(i).pressure = sample.pressure(nodesP);
+    result(i).saturation = sample.saturation(nodesP);
 
     clearvars -except input_dir figures_dir model simParam mat result meshList i
 end

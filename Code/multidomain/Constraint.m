@@ -16,7 +16,7 @@ classdef (Abstract) Constraint < handle
     assembleConstraint(obj,varargin)
     updateState(obj,solution)
     [cellData,pointData] = writeVTK(obj,interpolationFactor,t)
-    writeSolution(obj,interpolationFactor,tID)
+    values = writeSolution(obj,interpolationFactor)
     coupledFld = getCoupledField(obj)
     fld = getField(obj)
   end

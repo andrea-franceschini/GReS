@@ -562,11 +562,11 @@ classdef Poromechanics < PhysicsSolver
     end
 
 
-    function writeSolution(obj,fac,tID)
+    function values = writeSolution(obj,fac)
 
       uInterp = obj.domain.state.interpolate(fac,obj.getField());
 
-      obj.domain.outstate.results(tID).(obj.getField()) = uInterp;
+      values.(obj.getField()) = uInterp;
 
     end
 

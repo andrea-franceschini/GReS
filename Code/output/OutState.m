@@ -6,7 +6,6 @@ classdef OutState < matlab.mixin.Copyable
   % 'folderName','folderName': specify name of output folder
 
   properties (Access = public)
-    results
     % model
     timeID = 1
     vtkFile
@@ -120,7 +119,6 @@ classdef OutState < matlab.mixin.Copyable
     function reset(obj)
 
       obj.timeID = 1;
-      obj.results = [];
 
     end
 
@@ -161,10 +159,9 @@ classdef OutState < matlab.mixin.Copyable
       end
     end
 
-    function saveHistory(obj)
+    function saveHistory(obj,output)
       if obj.writeMatFile
-      output = obj.results;
-      save(strcat(obj.matFileName,'.mat'),"output")
+        save(strcat(obj.matFileName,'.mat'),"output")
       end
     end
 

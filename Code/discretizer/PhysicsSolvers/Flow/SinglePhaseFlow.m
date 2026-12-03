@@ -159,10 +159,10 @@ classdef (Abstract) SinglePhaseFlow < PhysicsSolver
       [cellData,pointData] = buildPrintStruct(obj,outPrint);
     end
 
-    function writeSolution(obj,fac,tID)
+    function values = writeSolution(obj,fac)
       pOld = getStateOld(obj,obj.getField());
       pCurr = getState(obj,obj.getField());
-      obj.domain.outstate.results(tID).pressure = pCurr*fac+pOld*(1-fac);
+      values.pressure = pCurr*fac+pOld*(1-fac);
     end
 
     function out = isLinear(obj)

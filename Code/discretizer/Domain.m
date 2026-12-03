@@ -15,7 +15,8 @@ classdef Domain < handle
   properties
     model
     simparams
-    domainId
+    id
+    name = "Domain_"
     outstate
     vtmBlock
   end
@@ -400,15 +401,22 @@ classdef Domain < handle
     end
 
 
-    function writeSolution(obj,fac,timeID)
-      % write to MAT-file
-      obj.outstate.results(timeID).time = obj.outstate.timeList(timeID);
-
-      for solv = obj.solverNames
-        getPhysicsSolver(obj,solv).writeSolution(fac,timeID);
+    function values = writeSolution(obj,fac)
+      values = struct();
+      for solver = obj.solverNames
+        contribution = getPhysicsSolver(obj,solver).writeSolution(fac);
+        fields = fieldnames(contribution);
+        for i = 1:numel(fields)
+          fldName = fields{i};
+          values.(fldName) = contribution.(fldName);
+        end
       end
     end
 
+
+    function outName = getOutName(obj)
+      outName = strcat(obj.name,num2str(obj.id));
+    end
 
     function nDofs = getNumbDoF(obj,varargin)
 
@@ -456,6 +464,9 @@ classdef Domain < handle
 
       params = readInput(default,input);
 
+      if isfield(params,'name')
+        obj.name = string(params.name);
+      end
       obj.grid = params.grid;
       % ensure materials are distinct objects across different domains
       obj.materials = copy(params.materials);
@@ -529,13 +540,6 @@ classdef Domain < handle
     end
 
 
-
-    function outName = getOutName(obj)
-      % property domainId not set yet
-      outName = sprintf('Domain_%i',obj.domainId);
-
-
-    end
 
   end
 

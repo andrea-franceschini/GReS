@@ -126,9 +126,11 @@ solver.simulationLoop();
 
 nodes = [143;215;287;359];
 
-disp = [out.results.displacements];
-press = [out.results.pressure];
-times = [out.results.time];
+domainResults = solver.getResults([],"Domain_1");
+disp = [domainResults.displacements];
+press = [domainResults.pressure];
+records = solver.getResults();
+times = [records.time];
 
 pressplot = press(nodes,:);
 dispPlot = disp(nodes*3,:);
@@ -149,7 +151,7 @@ ylim([-40 5])
 grid on
 
 
-timesInd = find(ismember([out.results.time],[1,2,3,5,10]));
+timesInd = find(ismember(times,[1,2,3,5,10]));
 nodes_subsidence = intersect(find(grid.coordinates(:,3) ==50),find(grid.coordinates(:,2) ==0));
 x = sort(grid.coordinates(nodes_subsidence,1));
 subs = sort(disp(3*nodes_subsidence,timesInd),'ascend');

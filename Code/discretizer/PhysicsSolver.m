@@ -70,7 +70,7 @@ classdef (Abstract) PhysicsSolver < handle
     [cellData,pointData] = writeVTK(obj,interpolationFactor,t);
 
     % write history to MAT-file
-    writeSolution(obj,interpolationFactor,tID);
+    values = writeSolution(obj,interpolationFactor);
   end
 
   methods (Abstract, Static)

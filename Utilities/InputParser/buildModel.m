@@ -14,8 +14,7 @@ if nargout > 1
   for entry = configuredEntries(params.Interface)
     options = readInput(struct('slaveDomain',1,'masterDomain',2, ...
       'slaveSurface',missing,'masterSurface',missing),entry);
-    interface = Interface(domains([options.slaveDomain,options.masterDomain]), ...
-      'slaveSurface',options.slaveSurface,'masterSurface',options.masterSurface);
+    interface = Interface(domains([options.slaveDomain,options.masterDomain]),options);
     interface.addConstraints(options.Constraint);
     interfaces(end+1,1) = interface;
   end
@@ -56,9 +55,11 @@ else
 end
 
 
-domain = Domain('grid',grid,...
-                     'materials',mat,...
-                     'boundaries',bound);
+options = struct('grid',grid,'materials',mat,'boundaries',bound);
+if isfield(input,'name')
+  options.name = input.name;
+end
+domain = Domain(options);
 
 domain.addPhysicsSolvers(input.Solver);
 

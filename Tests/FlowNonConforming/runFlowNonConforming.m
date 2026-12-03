@@ -71,9 +71,20 @@ interface.addConstraint("MortarContinuity",'variable',"pressure",'multiplierType
 
 
 simparams = SimulationParameters(fullfile('Input','simParams.xml'));
-printUtils = OutState('printTimes',[0.5,1,2,5,10,50],'outputFile',"Output/flowNonConformingOut");
+outputFile = "Output/flowNonConformingOut";
+printUtils = OutState('printTimes',[0.5,1,2,5,10,50], ...
+  'outputFile',outputFile,'matFileName',outputFile);
 
 solver = NonLinearImplicit('simulationparameters',simparams,...
                            'model',Model(domains,interface),...
                            'output',printUtils);
 solver.simulationLoop();
+
+% Each pressure field and the interface multiplier must survive in the same record.
+records = solver.getResults();
+saved = load(outputFile + ".mat","output");
+assert(isequaln(saved.output,records));
+results = records(end).value;
+assert(results.Domain_1.pressure(8) == 0);
+assert(results.Domain_2.pressure(2) == 100);
+assert(~isempty(results.Interface_1.multiplier_pressure));

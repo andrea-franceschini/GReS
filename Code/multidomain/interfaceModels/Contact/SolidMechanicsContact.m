@@ -36,7 +36,7 @@ classdef SolidMechanicsContact < MortarContinuity
       end
 
 
-      input = readInput(struct('Coulomb',[],'ActiveSet',missing,'forceStick',0,'augmentationParameter',1.0,...
+      input = readInput(struct('Coulomb',[],'ActiveSet',missing,'forceStick',false,'augmentationParameter',1.0,...
         'augmentationNormal',missing,'augmentationTangential',missing,'isSmooth',true),varargin{:});
 
       params = readInput(struct('cohesion',0.0,'frictionAngle',[]),input.Coulomb);
@@ -277,7 +277,7 @@ classdef SolidMechanicsContact < MortarContinuity
 
       addInitialTraction(obj,tIni);
 
-      setStickNodes(obj);
+      %setStickNodes(obj);
       enforceForcedStick(obj);
 
     end
@@ -417,19 +417,18 @@ classdef SolidMechanicsContact < MortarContinuity
       surfaceStr = cell2struct(entries, {'name','data'}, 2);
     end
 
-    function writeSolution(obj,fac,tID)
+    function values = writeSolution(obj,fac)
 
       s = obj.interface.state.interpolate(fac);
 
       tT = [s.traction(2:3:end),s.traction(3:3:end)];
       norm_tT = sqrt(tT(:,1).^2 + tT(:,2).^2);
 
-      out = obj.interface.outstate;
-      out.results(tID).tractionVec = s.traction;
-      out.results(tID).normalGap = s.normalGap;
-      out.results(tID).slipIncrement = s.tangentialSlip;
-      out.results(tID).tangentialGap = s.tangentialGap;
-      out.results(tID).tangentialTractionNorm = norm_tT;
+      values.tractionVec = s.traction;
+      values.normalGap = s.normalGap;
+      values.slipIncrement = s.tangentialSlip;
+      values.tangentialGap = s.tangentialGap;
+      values.tangentialTractionNorm = norm_tT;
 
     end
 
@@ -488,8 +487,8 @@ classdef SolidMechanicsContact < MortarContinuity
       end
 
       % check if active set changed
-      asNew = obj.activeSet.curr;
-      asOld = oldActiveSet;
+      asNew = double(obj.activeSet.curr);
+      asOld = double(oldActiveSet);
 
       % Do not update an element that exceeded the maximum number of
       % individual updates

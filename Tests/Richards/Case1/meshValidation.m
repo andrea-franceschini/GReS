@@ -66,8 +66,9 @@ for sim=1:length(ComparisonMaterials)
   press = zeros(nvars,nrep);
   sw = zeros(nvars,nrep);
   for i=1:length(printUtils.timeList)
-    press(:,i) = printUtils.results(i).pressure(nodesP);
-    sw(:,i) = printUtils.results(i).saturation(nodesP);
+    sample = solver.getResults(i,"Domain_1");
+    press(:,i) = sample.pressure(nodesP);
+    sw(:,i) = sample.saturation(nodesP);
   end
 
   % Vertical position of the column

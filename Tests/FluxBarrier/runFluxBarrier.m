@@ -54,7 +54,8 @@ if postproc
   end
 
   % Saving a temporary variabel.
-  pressure = [printUtils.results.pressure];
+  domainResults = solver.getResults([],"Domain_1");
+  pressure = [domainResults.pressure];
 
   % Ajusting the time position.
   t = printUtils.timeList;
