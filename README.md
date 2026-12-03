@@ -9,6 +9,49 @@ Written in MATLAB, GReS offers maximum flexibility and has been designed to lowe
 
 We invite you to explore GReS and leverage its powerful capabilities for your geomechanical reservoir simulation needs. Feel free to reach out with any questions or feedback - we are here to support you on your simulation journey.
 
+## Getting started
+
+### Initializing GReS
+
+Before using GReS, its directories must be added to the MATLAB search path.
+To do so, navigate to the GReS root directory in MATLAB and run:
+
+​```matlab
+initGReS
+​```
+
+This command initializes the GReS environment and makes its functions and classes accessible from any working directory.
+
+The initialization must be performed at the beginning of each new MATLAB session before running any GReS simulation.
+
+### Compiling MEX functions
+
+GReS uses several MEX functions to improve computational performance.
+MEX functions provide an interface between MATLAB and compiled C++ code, allowing computationally intensive operations to be executed efficiently.
+
+Before compiling, ensure that MATLAB is configured to use a supported C++ compiler. To configure or verify the compiler, run:
+
+​```matlab
+mex -setup C++
+​```
+
+Once the compiler is configured, compile all the required MEX functions by running:
+
+​```matlab
+compileAll
+​```
+
+The compilation is generally required only once, after downloading GReS for the first time. However, recompilation may be necessary if the MEX source files are modified or if the MATLAB version or operating system
+changes.
+
+Once the initialization and compilation are complete, GReS is ready to run simulations.
+
+## Tutorials and examples
+
+To help new users get familiar with GReS, the `Tutorial` directory provides a step-by-step guide covering the main features of the simulator, from setting up a simulation to running it and visualizing the results.
+
+The `Tests` directory contains a collection of numerical experiments illustrating different capabilities and applications of GReS. These examples can also serve as a starting point for developing new simulations.
+
 ## Publications ##
 
 Link to a publication describing a novel interpolation strategy fot the mortar method:
