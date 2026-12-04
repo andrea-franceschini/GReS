@@ -7,7 +7,7 @@ GReS is a robust simulator that puts a strong emphasis on geomechanics while als
 
 Written in MATLAB, GReS offers maximum flexibility and has been designed to lower the entry barrier for new users, making it accessible to a wide range of researchers and professionals.
 
-We invite you to explore GReS and leverage its powerful capabilities for your geomechanical reservoir simulation needs. Feel free to reach out with any questions or feedback - we are here to support you on your simulation journey.
+We invite you to explore GReS and leverage its powerful capabilities for your geomechanical reservoir simulation needs. 
 
 ## Getting started
 
