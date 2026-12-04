@@ -1,15 +1,21 @@
-% Run GReS unit tests in parallel.
-testPath = fullfile(fileparts(mfilename('fullpath')));
+function results = runUnitTests(useParallel)
+    % Run GReS unit tests with optional parallel execution.
+    % Usage:
+    %   runUnitTests()       % Runs in parallel by default
+    %   runUnitTests(false)  % Runs sequentially
+    %   runUnitTests(true)   % Runs in parallel
 
-% pool = gcp('nocreate');
-% if isempty(pool)
-%     parpool('Processes', 2);
-% end
+    if nargin < 1
+        useParallel = true;
+    end
 
-results = runtests(fullfile(testPath, 'UnitTests.m'),'UseParallel', true);
-disp(results);
-if any([results.Failed])
-  error('GReS:UnitTestsFailed','One or more unit tests failed.');
-else
-  disp('All unit tests passed.');
+    testPath = fileparts(mfilename('fullpath'));
+    results = runtests(fullfile(testPath, 'UnitTests.m'), 'UseParallel', useParallel);
+    disp(results);
+
+    if any([results.Failed])
+        error('GReS:UnitTestsFailed', 'One or more unit tests failed.');
+    else
+        disp('All unit tests passed.');
+    end
 end

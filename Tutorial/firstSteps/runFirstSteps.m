@@ -77,5 +77,5 @@ params = readInput('firstSteps.xml');
 domains = buildModel(params);
 simparams = SimulationParameters(params.SimulationParameters);
 out = OutState(params.Output);
-solver = NonLinearImplicit('simulationparameters',simparams,'domains',domain, 'output', out);
+solver = NonLinearImplicit('simulationparameters',simparams,'domains',domains, 'output', out);
 solver.simulationLoop();

@@ -63,7 +63,7 @@ jobs:
           g++ --version
 
       - name: Install OpenMP on macOS
-        if: matrix.os == 'macos-latest'
+        if: matrix.os == 'macos-latest' && steps.filter.outputs.linsolver == 'true'
         run: |
           brew install libomp
 
@@ -73,26 +73,86 @@ jobs:
           products: >
             Parallel_Computing_Toolbox
 
-      - name: Initialize GReS, compile MEX, and run tests
+      - name: Initialize GReS and compile MEX
         uses: matlab-actions/run-command@v3
         env:
           KMP_DUPLICATE_LIB_OK: "TRUE"
-          LINSOLVER_CHANGED: ${{ steps.filter.outputs.linsolver }}
         with:
-          generate-summary: false
+          generate-summary: true
           command: |
             try
                 initGReS;
                 compileAll;
-                run("Code/unittest/runUnitTests.m");
-                run("Code/integratedTest/runIntegratedTests.m");
+            catch ME
+                disp(getReport(ME));
+                exit(1); % Mark job as failed
+            end
 
-                if strcmp(getenv('LINSOLVER_CHANGED'), 'true')
-                    fprintf('\n========================================\n');
-                    fprintf('Running Linear Solver & Chronos Tests...\n');
-                    fprintf('========================================\n\n');
-                    run("Code/linsolver/test/runLinSolverTests.m");
-                end
+      - name: Run Unit Tests
+        uses: matlab-actions/run-command@v3
+        env:
+          KMP_DUPLICATE_LIB_OK: "TRUE"
+        with:
+          generate-summary: true
+          command: |
+            try
+                initGReS(0);
+                runUnitTests(false);
+            catch ME
+                disp(getReport(ME));
+                exit(1); % Mark job as failed
+            end
+
+      - name: Run Integrated Tests
+        uses: matlab-actions/run-command@v3
+        env:
+          KMP_DUPLICATE_LIB_OK: "TRUE"
+        with:
+          generate-summary: true
+          command: |
+            try
+                initGReS(0);
+                run("Code/integratedTest/runIntegratedTests.m");
+            catch ME
+                disp(getReport(ME));
+                exit(1); % Mark job as failed
+            end
+
+      - name: Run Tutorials
+        uses: matlab-actions/run-command@v3
+        env:
+          KMP_DUPLICATE_LIB_OK: "TRUE"
+        with:
+          generate-summary: true
+          command: |
+            try
+                initGReS(0);
+                run(fullfile(gres_root(), "Tutorial/firstSteps/firstSteps.mlx"));
+                cd(fullfile(gres_root(), "Tutorial/firstSteps"));
+                run("runFirstSteps.m");
+                run(fullfile(gres_root(), "Tutorial/grid/gridm.mlx"));
+                run(fullfile(gres_root(), "Tutorial/terzaghiPoroelasticity/terzaghi.mlx"));
+                run(fullfile(gres_root(), "Tutorial/richardsUnsaturatedFlow/richards.mlx"));
+                run(fullfile(gres_root(), "Tutorial/stepBystepSimulation/stepByStep.mlx"));
+                run(fullfile(gres_root(), "Tutorial/sedimentation/sedimentation.mlx"));
+                cd(fullfile(gres_root(), "Tutorial/tipstricks"));
+                run("restart.m");
+            catch ME
+                disp(getReport(ME));
+                exit(1); % Mark job as failed
+            end
+
+      - name: Run Linear Solver & Chronos Tests
+        if: steps.filter.outputs.linsolver == 'true'
+        uses: matlab-actions/run-command@v3
+        env:
+          KMP_DUPLICATE_LIB_OK: "TRUE"
+        with:
+          generate-summary: true
+          command: |
+            try
+                initGReS(0);
+                run("Code/linsolver/test/runLinSolverTests.m");
             catch ME
                 disp(getReport(ME));
                 exit(1); % Mark job as failed
@@ -102,8 +162,12 @@ jobs:
     name: check_all_tests_passed
     runs-on: ubuntu-latest
     needs: [gres_tests]
-    if: github.event.pull_request == null || github.event.pull_request.draft == false
+    if: always() && (github.event.pull_request == null || github.event.pull_request.draft == false)
 
     steps:
+      - name: Fail if any matrix job failed or was cancelled
+        if: needs.gres_tests.result != 'success'
+        run: exit 1
+
       - name: All platform tests passed
         run: echo "All tests succeeded on all platforms"
