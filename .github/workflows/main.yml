@@ -119,6 +119,7 @@ jobs:
             end
 
       - name: Run Tutorials
+        if: matrix.os == 'ubuntu-latest'
         uses: matlab-actions/run-command@v3
         env:
           KMP_DUPLICATE_LIB_OK: "TRUE"
