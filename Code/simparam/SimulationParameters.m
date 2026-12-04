@@ -33,6 +33,19 @@ classdef SimulationParameters < handle
        obj.isTimeDependent = flag;
     end
 
+    function set(obj,varargin)
+      if mod(numel(varargin),2) ~= 0
+        error('Input arguments must be provided as property-value pairs.');
+      end
+
+      for i = 1:2:numel(varargin)
+        name = varargin{i};
+        if isprop(obj,name)
+          obj.(name) = varargin{i+1};
+        end
+      end
+    end
+
   end
   
   methods (Access = private)
