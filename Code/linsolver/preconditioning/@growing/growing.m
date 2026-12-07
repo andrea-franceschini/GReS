@@ -27,25 +27,6 @@ classdef growing < preconditioner
       % Inner preconditioners
       AMG
 
-      % Problemsolver params
-      problemsolver
-
-      % Discretizer
-      domain
-
-      % Symmetry of the matrix on which the preconditioner has been
-      % computed
-      PrecSym = true
-
-      % AMG params structure
-      params
-
-      % Physics
-      phys
-
-      % Max Threads
-      maxThreads
-
       % Size difference from when the preconditioner was originally
       % computed
       sizeDiff = 0
@@ -67,6 +48,8 @@ classdef growing < preconditioner
 
       % Function to compute the growing preconditioner
       function A = Compute(obj,A,symMat,varargin)
+
+         tStart = tic;
       
          % Set the symmetry of the full preconditioner
          obj.PrecSym = symMat;
@@ -86,10 +69,15 @@ classdef growing < preconditioner
          TV0 = ones(obj.sizeComp,1);
       
          % Compute the amg for block 11
-         obj.AMG.Compute(A,obj.PrecSym,TV0,false);
+         tIn = tic;
+         obj.AMG.Compute(A, obj.PrecSym, TV0);
+         tInner = toc(tIn);
       
-         obj.Apply_L = @(x) obj.ApplyLeft(x,A);
+         obj.Apply_L = @(x) obj.ApplyLeft(x);
          obj.Apply_R = @(x) obj.ApplyRight(x);
+
+         tTot = toc(tStart);
+         obj.recordSetupTime(max(0, tTot - tInner), tInner);
       end
 
       % Update the application of the preconditioner if the size has
@@ -105,26 +93,6 @@ classdef growing < preconditioner
          end
       end
 
-      % Getter for the function handle to apply the left preconditioner
-      function x = ApplyLeft(obj,b,varargin)
-         if nargin < 3
-            error('Not enough arguments for growing apply Left');
-         end
-
-         A = varargin{1};
-
-         x = obj.AMG.ApplyLeft(b,A);
-      end
-
-      % Getter for the function handle to apply the right preconditioner
-      function x = ApplyRight(obj,b,varargin)
-         if nargin < 2
-            error('Not enough arguments for growing apply Right');
-         end
-
-         x = b;
-      end
-
       % Constructor Function
       function obj = growing(debugflag,problemsolver,physname)
 
@@ -133,10 +101,6 @@ classdef growing < preconditioner
          
          % Set the debugflag
          obj.DEBUGflag = debugflag;
-
-         % Get the domains
-         obj.problemsolver = problemsolver;
-         obj.domain = problemsolver.domains;
 
          if problemsolver.nInterf ~= 0
             error("Growing preconditioner does not support interfaces")
@@ -156,9 +120,28 @@ classdef growing < preconditioner
 
          % Create the inner AMG preconditioner
          obj.AMG = aAMG(debugflag,problemsolver,physname);
+      end
 
-         obj.maxThreads = obj.AMG.maxThreads;
-         obj.params = obj.AMG.params;
+      % Build timing tree including inner AMG
+      function node = getTimingTree(obj, label)
+         if nargin < 2
+            label = [];
+         end
+         node = getTimingTree@preconditioner(obj, label);
+         node.children = obj.AMG.getTimingTree();
+      end
+   end
+
+   methods (Access = private)
+
+      % Apply the left preconditioner
+      function x = ApplyLeft(obj, b, varargin)
+         x = obj.AMG.Apply_L(b);
+      end
+
+      % Apply the right preconditioner
+      function x = ApplyRight(~, b, varargin)
+         x = b;
       end
    end
 end

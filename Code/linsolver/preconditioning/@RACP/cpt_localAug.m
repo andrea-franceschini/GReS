@@ -1,4 +1,4 @@
-function [A11_aug,inv_D22,A12,A21] = cpt_localAug(obj,A,symm,varargin)
+function [A11_aug,inv_D22,A12,A21] = cpt_localAug(obj,A,symm)
    simple_flag = false;
 
    % Block signature: cpt_localAug(obj, A, symm) where A is (K+1) x (K+1) cell array

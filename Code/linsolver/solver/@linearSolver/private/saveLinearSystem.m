@@ -1,9 +1,11 @@
 % Save current linear system matrix, RHS, grid coordinates, and solver metadata to .mat file.
 % This enables standalone reproduction and benchmark validation of linear systems via solveSingle.
-function saveLinearSystem(obj, A, b, currentSolve, varargin)
+function saveLinearSystem(obj, A, b, currentSolve, forcing)
 
 % Determine if matrix export is requested for this solve step
-forcing = ~isempty(varargin) && (isequal(varargin{1}, true) || strcmpi(string(varargin{1}), "true"));
+if nargin < 5
+   forcing = false;
+end
 shouldSave = forcing || strcmpi('all', obj.saveMatType) || ...
    (strcmpi('selected', obj.saveMatType) && ismember(currentSolve, obj.saveMatSolves));
 if ~shouldSave
@@ -15,7 +17,7 @@ coordinates = getCoordinates(obj.generalsolver);
 filename = sprintf('linearSystem_solve%d.mat', currentSolve);
 
 % Extract scaling flag and active preconditioner class
-ruizFlag = ~isempty(obj.Ruiz) && obj.Ruiz.scalingFlag;
+ruizFlag = obj.Ruiz.scalingFlag;
 if ~isempty(obj.Prec), preconditioner = class(obj.Prec); else, preconditioner = ''; end
 
 % For fixed-stress split systems, precompute and record relaxation matrix R.
@@ -30,6 +32,8 @@ if isa(obj.Prec, 'fixedStress')
       biot = dom1.getPhysicsSolver("MultiphasePoromechanics");
    elseif ismember("BiotFullyCoupled", dom1.solverNames)
       biot = dom1.getPhysicsSolver("BiotFullyCoupled");
+   elseif ismember("GenericSolver", dom1.solverNames)
+      biot = [];
    else
       error('Configuration not recognized for fixed stress in saveLinearSystem');
    end
@@ -55,26 +59,15 @@ if isa(obj.Prec, 'fixedStress')
    end
 end
 
-% Extract physical variable names from domain degree of freedom managers
-if ~isempty(obj.generalsolver.domains)
-   physCell = arrayfun(@(x) x.dofm.getVariableNames(), obj.generalsolver.domains, 'UniformOutput', false);
-   physics = [physCell{:}];
-elseif ~isempty(obj.Prec) && isa(obj.Prec, 'aAMG')
-   if obj.Prec.phys == 0, physics = "pressure"; else, physics = "displacements"; end
-else
-   physics = "displacements";
-end
+% Extract physical variable names from system metadata
+physics = [obj.systemInfo.varBlocks.varName];
 
 % Extract solver parameters and time step
 dt = obj.generalsolver.dt;
 solverType = obj.SolverType;
 tol = obj.generalsolver.simparams.relTol;
 maxit = obj.params.maxit;
-if isfield(obj.params, 'restart') && ~isempty(obj.params.restart)
-   restart = obj.params.restart;
-else
-   restart = 100;
-end
+restart = obj.params.restart;
 
 % Persist system matrix, RHS, and full execution metadata to disk
 save(filename, 'A', 'b', 'coordinates', 'ruizFlag', 'preconditioner', ...

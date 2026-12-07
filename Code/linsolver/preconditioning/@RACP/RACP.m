@@ -44,62 +44,14 @@ classdef RACP < preconditioner
       % RACP Gamma
       gamma = 1.0
 
-   end
-
-   properties (GetAccess = public,SetAccess = private)
-      % Symmetry of the matrix on which the preconditioner has been
-      % computed
-      PrecSym = true
-
-      % AMG params structure
-      params
-
-      % Physics
-      phys
-      
-      % Max Threads
-      maxThreads
+      % Base left-preconditioner handle (used to restore symmetric blocks)
+      baseApply_L = []
 
    end
 
    methods
       % Function to compute the preconditioner
       A = Compute(obj,A,symMat,varargin)
-
-      % Getter for the function handle to apply the left preconditioner
-      function x = ApplyLeft(obj,b,varargin)
-         if numel(varargin) >= 3
-            A12     = varargin{1};
-            A21     = varargin{2};
-            inv_D22 = varargin{3};
-         else
-            error('Not enough arguments for RACP apply Left');
-         end
-         
-         n1 = size(A12, 1);
-         b1 = b(1:n1);
-         b2 = b(n1+1:end);
-
-         % Augment RHS for A11 block
-         rhs1 = b1 + A12 * (inv_D22 * b2);
-
-         % Solve augmented block polymorphically via innerPrec.Apply_L
-         x1 = obj.innerPrec.Apply_L(rhs1);
-
-         % Backsubstitute for interface multipliers
-         x2 = inv_D22 * (A21 * x1 - b2);
-
-         x = [x1; x2];
-      end
-
-      % Getter for the function handle to apply the right preconditioner
-      function x = ApplyRight(obj,b,varargin)
-         if nargin < 2
-            error('Not enough arguments for RACP apply Right');
-         end
-
-         x = b;
-      end
 
       % Constructor Function
       function obj = RACP(debugflag,problemsolver,physname)
@@ -132,14 +84,10 @@ classdef RACP < preconditioner
 
          % Create the inner AMG preconditioner
          obj.innerPrec = aAMG(debugflag,problemsolver,physname);
-
-         obj.maxThreads = obj.innerPrec.maxThreads;
-         obj.params = obj.innerPrec.params;
-         
       end
 
       % Compute local Augmented matrix
-      [A11_aug,inv_D22,A12,A21] = cpt_localAug(obj,A,symm,varargin)
+      [A11_aug,inv_D22,A12,A21] = cpt_localAug(obj,A,symm)
    
       % Condenses the domains and interfaces in a 2x2 matrix
       A = condenseDomains(obj,A)
@@ -165,6 +113,98 @@ classdef RACP < preconditioner
          saddleBlocks = activeBlockIds(isSaddle);
          mainOrder = obj.innerPrec.getBlockOrdering(blocks, mainBlocks);
          blockOrder = [mainOrder, saddleBlocks];
+      end
+
+      % Delegate SAM discovery to inner preconditioner
+      function sam = getSAM(obj)
+         sam = obj.innerPrec.getSAM();
+      end
+
+      % Restore symmetric outer blocks and clear inner SAM
+      function clearSAM(obj)
+         obj.Apply_L = obj.baseApply_L;
+         obj.innerPrec.clearSAM();
+      end
+
+      % Refresh local augmentation on current matrix and propagate reduced operator to inner SAM
+      function computeSAM(obj, A, symMat, tPrep)
+         if nargin < 4 || isempty(tPrep)
+            tPrep = 0;
+         end
+         sam = obj.getSAM();
+         if ~sam.requestComp
+            obj.innerPrec.computeSAM([], [], 0);
+            return;
+         end
+
+         tStart = tic;
+         sym = floor(sum(symMat, 'all') / (size(symMat, 1))^2);
+         symMatAug = obj.computeSymMatAug(A, symMat);
+         [A11_aug, inv_D22, A12, A21] = obj.cpt_localAug(A, sym);
+         obj.Apply_L = @(x) obj.ApplyLeft(x, A12, A21, inv_D22);
+         tSelfPrep = toc(tStart);
+
+         idxMain = obj.getKindBlocks("variable");
+         obj.innerPrec.computeSAM(A11_aug, symMatAug(idxMain, idxMain), tPrep + tSelfPrep);
+      end
+
+      % Build timing tree including inner preconditioner
+      function node = getTimingTree(obj, label)
+         if nargin < 2
+            label = [];
+         end
+         node = getTimingTree@preconditioner(obj, label);
+         node.children = obj.innerPrec.getTimingTree();
+      end
+   end
+
+   methods (Access = private)
+      % Apply the left preconditioner
+      function x = ApplyLeft(obj, b, A12, A21, inv_D22)
+         n1 = size(A12, 1);
+         b1 = b(1:n1);
+         b2 = b(n1+1:end);
+
+         % Augment RHS for A11 block
+         rhs1 = b1 + A12 * (inv_D22 * b2);
+
+         % Solve augmented block polymorphically via innerPrec.Apply_L
+         x1 = obj.innerPrec.Apply_L(rhs1);
+
+         % Backsubstitute for interface multipliers
+         x2 = inv_D22 * (A21 * x1 - b2);
+
+         x = [x1; x2];
+      end
+
+      % Apply the right preconditioner
+      function x = ApplyRight(~, b, varargin)
+         x = b;
+      end
+
+      % Compute augmented block symmetry flags for both uncondensed and condensed cell matrices
+      function symMatAug = computeSymMatAug(obj, A, symMat)
+         idxMain = obj.getKindBlocks("variable");
+         idxSupp = obj.getKindBlocks("interface");
+         K = numel(idxMain);
+         symMatAug = symMat;
+
+         if size(A, 1) == K + 1 && numel(idxSupp) > 1
+            for k = 1:K
+               i = idxMain(k);
+               if nnz(A{k, K+1}) > 0 && symMatAug(i, i) ~= 0
+                  symMatAug(i, i) = double(all(symMat([i, idxSupp], [i, idxSupp]), 'all'));
+               end
+            end
+         else
+            for i = idxMain
+               for j = idxSupp
+                  if nnz(A{i, j}) > 0 && symMatAug(i, i) ~= 0
+                     symMatAug(i, i) = floor(sum(symMat([i j], [i j]), 'all') / 4);
+                  end
+               end
+            end
+         end
       end
    end
 end

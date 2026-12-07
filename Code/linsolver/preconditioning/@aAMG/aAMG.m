@@ -21,13 +21,6 @@ classdef aAMG < preconditioner
        % Preconditioner
       Prec = []
       
-      % Symmetry of the matrix on which the preconditioner has been
-      % computed
-      PrecSym = true
-
-      % Physics
-      phys
-      
       % Params struct
       params
       
@@ -39,6 +32,9 @@ classdef aAMG < preconditioner
 
       % AMG info
       AMG_info
+
+      % Inner SAM instance
+      SAM = []
 
       % Hierarchy construction timing records
       buildTimes = struct('smoother', {}, ...
@@ -53,29 +49,15 @@ classdef aAMG < preconditioner
 
    end
 
+   properties (Access = private)
+      % Base AMG left-preconditioner handle (unwrapped by SAM)
+      baseApply_L = []
+   end
+
    methods (Access = public)
 
       % Function to compute the preconditioner
       A = Compute(obj,A,sym,varargin)
-
-      % Getter for the function handle to apply the left preconditioner
-      function x = ApplyLeft(obj,b,varargin)
-         if nargin < 3
-            error('Not enough arguments for AMG apply Left');
-         end
-         A = varargin{1};
-         
-         x = AMG_Vcycle(obj.Prec,A,b);
-      end
-
-      % Getter for the function handle to apply the right preconditioner
-      function x = ApplyRight(obj,b,varargin)
-         if nargin < 2
-            error('Not enough arguments for AMG apply Right');
-         end
-
-         x = b;
-      end
 
       % Constructor Function
       function obj = aAMG(debugflag,generalsolver,physname)
@@ -120,6 +102,57 @@ classdef aAMG < preconditioner
          % Get user prescribed values
          obj.params.smoother.nthread = min(obj.params.smoother.nthread,obj.maxThreads);
          obj.params = obj.getUserInput(obj.params,generalsolver.simparams.linSolverParams);
+
+         % Create inner SAM instance (activated by linearSolver when used)
+         obj.SAM = SAM('none');
+      end
+
+      % Return inner SAM object
+      function sam = getSAM(obj)
+         sam = obj.SAM;
+      end
+
+      % Clear inner SAM on symmetric steps and restore base AMG handle
+      function clearSAM(obj)
+         obj.SAM.clearForSymmetric();
+         obj.Apply_L = obj.baseApply_L;
+      end
+
+      % Compute or reuse inner SAM on the (possibly reduced) operator
+      function computeSAM(obj, A, symm, tPrep)
+         if nargin < 4 || isempty(tPrep)
+            tPrep = 0;
+         end
+         if ~obj.SAM.requestComp
+            obj.SAM.Compute([], true, obj.baseApply_L, 0);
+            return;
+         end
+         symm = isequal(sum(diag(symm)), size(symm, 1));
+         if iscell(A)
+            A = cell2matrix(A);
+         end
+         obj.SAM.Compute(A, symm, obj.baseApply_L, tPrep);
+         if ~isempty(obj.SAM.N)
+            obj.Apply_L = obj.SAM.Apply_L;
+         else
+            obj.Apply_L = obj.baseApply_L;
+         end
+      end
+
+      % Build timing tree including cpt_aspAMG child
+      function node = getTimingTree(obj, label)
+         if nargin < 2
+            label = [];
+         end
+         node = getTimingTree@preconditioner(obj, label);
+         child = struct('name', 'cpt_aspAMG', ...
+                        'count', node.count, ...
+                        'avgSelf', node.avgInner, ...
+                        'avgInner', 0, ...
+                        'avgTotal', node.avgInner);
+         child.children = struct('name', {}, 'count', {}, 'avgSelf', {}, ...
+                                 'avgInner', {}, 'avgTotal', {}, 'children', {});
+         node.children = child;
       end
 
       % Print info
@@ -170,6 +203,16 @@ classdef aAMG < preconditioner
 
    methods (Access = private)
 
+      % Apply the left preconditioner
+      function x = ApplyLeft(obj, b, A)
+         x = AMG_Vcycle(obj.Prec, A, b);
+      end
+
+      % Apply the right preconditioner
+      function x = ApplyRight(~, b, varargin)
+         x = b;
+      end
+
       % Function to get the user input parameters for the preconditioner
       [params] = getUserInput(obj,params,xml);
 
@@ -185,11 +228,7 @@ classdef aAMG < preconditioner
                        'filterCoarseLevel', T_FilCLev, ...
                        'lowRank', T_LowRank, ...
                        'total', totalTime);
-         if isempty(obj.buildTimes)
-            obj.buildTimes = tRec;
-         else
-            obj.buildTimes(end+1) = tRec;
-         end
+         obj.buildTimes(end+1) = tRec;
       end
    end
 end

@@ -22,7 +22,6 @@ function [Prec,ChronosFlag,scalingFlag] = choosePrec(obj,debugflag,generalsolver
          ChronosFlag = true;
       else
          gresLog().warning(3, 'Multiphysics with multidomain could not be resolved, falling back to MATLAB solver');
-         ChronosFlag = false;
       end
       return;
    end
@@ -41,7 +40,6 @@ function [Prec,ChronosFlag,scalingFlag] = choosePrec(obj,debugflag,generalsolver
          Prec = growing(debugflag,generalsolver,physname);
          ChronosFlag = true;
          obj.useSAM = 'none';
-         obj.SAM = [];
          return;
       else
          gresLog().warning(3,'Multiphysics growth and Multidomain growth not yet supported');

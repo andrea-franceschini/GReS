@@ -137,13 +137,7 @@ function info = describeSystem(generalsolver, verbose)
    % Default identity permutation before preconditioner-driven resolution
    pBlk = 1:nTotalBlocks;
    isPermuted = false;
-   dofOffsets = [0, cumsum([blocks.nDof])];
-   rawDofs = cell(nTotalBlocks, 1);
-   for b = 1:nTotalBlocks
-      rawDofs{b} = ((dofOffsets(b)+1):dofOffsets(b+1))';
-   end
-   pDofs = vertcat(rawDofs{:});
-   defaultBlocks = blocks;
+   pDofs = (1:sum([blocks.nDof]))';
 
    % Identify couplings between blocks
    couplings = {};
@@ -198,7 +192,7 @@ function info = describeSystem(generalsolver, verbose)
    info.pBlk = pBlk;
    info.pDofs = pDofs;
    info.isPermuted = isPermuted;
-   info.blocks = defaultBlocks;
+   info.blocks = blocks;
    info.rawBlocks = blocks;
    info.varBlocks = varBlocks;
    info.interfBlocks = interfBlocks;
@@ -208,7 +202,7 @@ function info = describeSystem(generalsolver, verbose)
    if verbose
       fprintf('=== Assembled Matrix Structure (%dx%d blocks) ===\n', nTotalBlocks, nTotalBlocks);
       for b = 1:nTotalBlocks
-         blk = defaultBlocks(b);
+         blk = blocks(b);
          if blk.kind == "variable" && ~contains(blk.solverType,"MeshTyingTPFA")
             solvStr = join(blk.solverType, ',');
             fprintf('Block (%d,%d): Domain %d, variable "%s" [DoFs: %d, physics: %s]\n', ...

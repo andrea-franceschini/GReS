@@ -127,13 +127,16 @@ classdef linearSolver < handle
       params
 
       % .mat export settings for SolveSingle
-      saveMatType = 'all'
+      saveMatType = 'none'
       saveMatSolves = []
    end
 
    properties (SetAccess = private, GetAccess = public)
       % System block metadata from describeSystem
       systemInfo
+
+      % True when SAM is owned by an inner preconditioner (e.g. aAMG inside RACP)
+      hasInnerSAM = false
    end
 
    properties (Access = public)
@@ -187,17 +190,25 @@ classdef linearSolver < handle
             % Create the preconditioner object, check if the physics is supported
             [obj.Prec,obj.ChronosFlag, scalingFlag] = obj.choosePrec(obj.DEBUGflag,generalsolver,physname);
 
-            % Create SAM object, deals with everything inside if not asked
-            % to be used
-            obj.SAM = SAM(obj.useSAM);
-
             % Non supported physics for the preconditioner
             if ~obj.ChronosFlag
+               obj.SAM = SAM('none');
                return;
             end
 
             % Chronos exists
             addpath(genpath(ChronosDir));
+
+            % Bind inner SAM if supported by the preconditioner tree; otherwise use outer SAM
+            innerSAM = obj.Prec.getSAM();
+            if ~isempty(innerSAM)
+               innerSAM.setUseSAM(obj.useSAM);
+               obj.SAM = innerSAM;
+               obj.hasInnerSAM = true;
+            else
+               obj.SAM = SAM(obj.useSAM);
+               obj.hasInnerSAM = false;
+            end
 
             % Adaptively determine block permutation from the resolved preconditioner hierarchy
             pBlk = obj.Prec.getBlockOrdering(obj.systemInfo.rawBlocks, 1:obj.systemInfo.nBlocks);
@@ -252,10 +263,11 @@ classdef linearSolver < handle
       % Function to get the total time taken by the linear solver for
       % preconditioner computation and solve step
       function tot = getTotalTime(obj)
-         if strcmpi(obj.useSAM, 'none') || ~obj.ChronosFlag
-            obj.SAM.CompLin = zeros(size(obj.precCompLin));
+         samTime = 0;
+         if ~isempty(obj.SAM)
+            samTime = sum(obj.SAM.CompLin);
          end
-         tot = obj.aTimeComp+obj.aTimeSolve+sum(obj.SAM.CompLin);
+         tot = obj.aTimeComp + obj.aTimeSolve + samTime;
       end
 
       % Permute cell array blocks of matrix A and RHS b to the specified

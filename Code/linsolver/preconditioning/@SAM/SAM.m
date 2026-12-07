@@ -28,10 +28,6 @@ classdef SAM < preconditioner
       % Initial matrix 
       A0
       A0Sym
-      
-      % Symmetry of the matrix on which the preconditioner has been
-      % computed
-      PrecSym = true
 
       % Default params for SAM
       nstep = 5
@@ -53,7 +49,10 @@ classdef SAM < preconditioner
       nComp = 0
       Delta_T = zeros(2,1)
       cumTSolveAfterComp = 0
-      tSetup
+      tSetup = 0
+      tMex = 0
+      tMexHist = []
+      tTotalHist = []
 
    end
    properties (Access = public)
@@ -66,58 +65,6 @@ classdef SAM < preconditioner
 
       % Function to compute the preconditioner
       A = Compute(obj,A,sym,varargin)
-
-      % Getter for the function handle to apply the left preconditioner
-      function x = ApplySAMLeft(obj,b,varargin)
-         if nargin < 3
-            error('Not enough arguments for SAM apply Left');
-         end
-         Prec = varargin{1};
-
-         x = sam_apply_left(obj.N, Prec.Apply_L, b);
-      end
-
-      % Getter for the function handle to apply the left preconditioner
-      function x = ApplySAMRight(obj,b,varargin)
-         if nargin < 3
-            error('Not enough arguments for SAM apply Left');
-         end
-         Prec = varargin{1};
-
-         x = sam_apply_right(obj.N, Prec.Apply_L, b);
-      end
-
-      % Getter for the function handle to apply the left preconditioner
-      function x = ApplyLeft(obj,b,varargin)
-         if nargin < 4
-            error('Not enough arguments for SAM apply Left');
-         end
-         Prec = varargin{1};
-         position = varargin{2};
-
-         % Sanity check
-         if isempty(obj.N)
-            error('SAM needs to be non empty');
-         end
-
-         if strcmpi(position,'left')
-            x = obj.ApplySAMLeft(b,Prec);
-         elseif strcmpi(position,'right')
-            x = obj.ApplySAMRight(b,Prec);
-         else
-            error('wrong input for ApplyLeft in SAM compute');
-         end
-      end
-
-      % Getter for the function handle to apply the right preconditioner
-      function x = ApplyRight(obj,b,varargin)
-         if nargin < 3
-            error('Not enough arguments for SAM apply Right');
-         end
-         Prec = varargin{1};
-
-         x = Prec.Apply_R(b);
-      end
 
       % Constructor Function
       function obj = SAM(useSAM)
@@ -133,24 +80,82 @@ classdef SAM < preconditioner
 
       end
 
+      % Update SAM mode
+      function setUseSAM(obj, useSAM)
+         obj.useSAM = useSAM;
+      end
+
       % Reset after preconditioner computation
       function reset(obj)
          % Reset only if needed
          if ~strcmpi(obj.useSAM,'none')
             obj.N = [];
+            obj.PrecSym = true;
             obj.requestComp = false;
             obj.nSolveSinceLastComp = 0;
             obj.precJustComputed = true;
+            obj.tMex = 0;
+            obj.tSetup = 0;
          end
       end
 
-      % Get old matrix
-      function getOldMat(obj,A0,symm)
+      % Clear SAM on symmetric step while preserving precJustComputed so recycling can reactivate it
+      function clearForSymmetric(obj)
+         obj.N = [];
+         obj.PrecSym = true;
+         obj.requestComp = false;
+         obj.nSolveSinceLastComp = 0;
+         obj.tMex = 0;
+         obj.tSetup = 0;
+      end
+
+      % Set reference matrix A0 for SAM computation
+      function setA0(obj,A0,symm)
          % Save only if needed
          if ~strcmpi(obj.useSAM,'none')
             obj.A0 = A0;
             obj.A0Sym = symm;
          end
+      end
+   end
+
+   methods (Access = private)
+
+      % Apply left SAM on top of base preconditioner handle
+      function x = ApplySAMLeft(obj, b, baseApply)
+         x = sam_apply_left(obj.N, baseApply, b);
+      end
+
+      % Apply right SAM on top of base preconditioner handle
+      function x = ApplySAMRight(obj, b, baseApply)
+         x = sam_apply_right(obj.N, baseApply, b);
+      end
+
+      % Apply the left preconditioner
+      function x = ApplyLeft(obj, b, varargin)
+         if nargin < 4
+            error('Not enough arguments for SAM apply Left');
+         end
+         baseApply = varargin{1};
+         position = varargin{2};
+
+         % Sanity check
+         if isempty(obj.N)
+            error('SAM needs to be non empty');
+         end
+
+         if strcmpi(position,'left')
+            x = obj.ApplySAMLeft(b, baseApply);
+         elseif strcmpi(position,'right')
+            x = obj.ApplySAMRight(b, baseApply);
+         else
+            error('wrong input for ApplyLeft in SAM compute');
+         end
+      end
+
+      % Apply the right preconditioner
+      function x = ApplyRight(~, b, ~)
+         x = b;
       end
    end
 end

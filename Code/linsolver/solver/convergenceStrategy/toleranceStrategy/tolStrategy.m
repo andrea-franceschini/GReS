@@ -57,7 +57,7 @@ classdef (Abstract) tolStrategy < handle
          obj.Tol = targetTol;
 
          if Ruiz.scalingFlag
-            if nargin < 6 || isempty(physNorm)
+            if nargin < 6
                b_unscaled_norm = obj.getPhysNorm(backupb);
             else
                b_unscaled_norm = physNorm;

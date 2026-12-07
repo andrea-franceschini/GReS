@@ -15,7 +15,6 @@ function [x, stats, flag, relres, iter, resvec] = solveSingle(matFile, varargin)
 %   'ruizFlag'       - Boolean: Ruiz scaling flag
 %   'solverType'     - Solver algorithm ('auto', 'sqmr', 'gmres', 'direct', 'matlab')
 %   'useMatlab'      - Boolean: force MATLAB direct backslash solve [default: false]
-%   'useIterative'   - Boolean: force iterative solver even for small matrices [default: true]
 %   'restart'        - Restart value for GMRES (default: file restart or 100)
 %   'tol'            - Relative convergence tolerance (default: file tol or 1e-6)
 %   'maxit'          - Maximum iterations (default: file maxit or 1000)
@@ -53,7 +52,6 @@ function [x, stats, flag, relres, iter, resvec] = solveSingle(matFile, varargin)
    addParameter(p, 'tol',            getFieldOr(matData, 'tol', 1e-6));
    addParameter(p, 'maxit',          getFieldOr(matData, 'maxit', 1000));
    addParameter(p, 'useMatlab',      false);
-   addParameter(p, 'useIterative',   true);
    addParameter(p, 'rhsFlag',        0);
    addParameter(p, 'verb',           true);
 
@@ -78,7 +76,7 @@ function [x, stats, flag, relres, iter, resvec] = solveSingle(matFile, varargin)
       if opt.rhsFlag == 0
          error('linearSolver:solveSingle: MAT file "%s" must contain "b".', matFile);
       else
-         b = {ones(size(A{1,1},1),1); ones(size(A{1,2},1),1)};
+         b = [];
       end
    else 
       b = matData.b;
@@ -113,8 +111,6 @@ function [x, stats, flag, relres, iter, resvec] = solveSingle(matFile, varargin)
       linParams.useIterative = 1;
       linParams.scalingFlag = opt.ruizFlag;
       linParams.tol = opt.tol;
-      linParams.maxit = opt.maxit;
-      linParams.restart = opt.restart;
    end
 
    % Construct mock simulation context providing domain DOF managers and physics solvers.
@@ -191,7 +187,7 @@ end
 
 % Partition flat RHS into a cell array matching block rows of A when multi-physics
 function b_in = partitionRhs(b_unscaled, A)
-   if iscell(A) && size(A, 1) > 1
+   if size(A, 1) > 1
       rowSizes = getBlockRowSizes(A);
       % SolveLin internally negates cell RHS arrays (assuming -residual convention),
       % so we negate here to preserve positive RHS for custom manufactured vectors
@@ -295,7 +291,6 @@ function mockSolver = buildMockSolver(coordinates, physics, A, dt, tol, linParam
    mockSolver.interfaces = interfaces;
    mockSolver.domains = dom;
    mockSolver.iterConfig = 1;
-   mockSolver.iterConfigOld = 1;
 end
 
 % Collect solve statistics, timings, and calculate true and relative residuals
@@ -371,11 +366,7 @@ function printRecap(n, solverType, precStr, physics, rhsFlag, ruizFlag, ...
               'Vector of ones: ones(n,1)', ...
               'Random vector: rand(n,1)', ...
               'Manufactured solution: A * ones(n,1)'};
-   if rhsFlag >= 0 && rhsFlag <= 3
-      rhsStr = rhsDesc{rhsFlag + 1};
-   else
-      rhsStr = sprintf('Custom (rhsFlag=%d)', rhsFlag);
-   end
+   rhsStr = rhsDesc{rhsFlag + 1};
 
    % Format Ruiz status and convergence status strings
    if ruizFlag, ruizStr = 'Enabled'; else, ruizStr = 'Disabled'; end

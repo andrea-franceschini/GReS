@@ -44,14 +44,10 @@ classdef chronosRecycle < precRecycle
             obj.samBaselineReady = false;
             obj.samBaselineSkipCount = 0;
          elseif linsolver.requestPrecComp
-            % Reset counters, clear SAM baseline, and anchor T0 if representative
+            % Reset counters and anchor T0 if representative
             linsolver.cumTSolveAfterPrec = 0;
             linsolver.requestPrecComp = false;
             linsolver.Delta_T(linsolver.nSolve) = 0;
-
-            % SAM was reset in SolveLin when the preconditioner was recomputed
-            obj.samBaselineReady = false;
-            obj.samBaselineSkipCount = 0;
 
             if iter >= obj.minBaselineIter && D > 0
                linsolver.params.firstSolveTAfterPrecComp = Tend * (Dref / D);

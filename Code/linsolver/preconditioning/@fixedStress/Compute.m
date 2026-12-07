@@ -5,6 +5,8 @@ function A = Compute(obj,A,symMat,varargin)
       error("Parent preconditioner not configured to run with multiphys multidomain");
    end
 
+   tStart = tic;
+
    % Set the symmetry of the full preconditioner
    obj.PrecSym = floor(sum(symMat,'all')/(size(symMat,1))^2);
 
@@ -30,17 +32,20 @@ function A = Compute(obj,A,symMat,varargin)
    if recycleMech
       A = obj.Ruiz.Compute(A, 'freezeBlocks', uBlk);
    else
-      % Scale the matrix and test space if needed
       A = obj.Ruiz.Compute(A);
-      TV0 = obj.Ruiz.applyDinv(TV0);
+   end
+   TV0 = obj.Ruiz.scaleTestSpace(TV0);
 
-      % Store mechanics matrix and compute mechanics AMG
+   tMech = 0;
+   if ~recycleMech
       TV0_mech = TV0(uBlk);
-      obj.MechPrec.Compute(A(uBlk, uBlk), symMat(uBlk, uBlk), TV0_mech, true);
+      tIn = tic;
+      obj.MechPrec.Compute(A(uBlk, uBlk), symMat(uBlk, uBlk), TV0_mech);
+      tMech = toc(tIn);
    end
 
-   % Get mechanics part of the matrix and the test spaces
-   A_uu = cell2matrix(A(uBlk, uBlk));
+   % Get mechanics dimension and flow test space
+   n1 = sum([obj.blockInfo(uBlk).nDof]);
    TV0_flow = TV0(pBlk);
 
    % Time the flow part in case the mechanics is reused
@@ -81,16 +86,14 @@ function A = Compute(obj,A,symMat,varargin)
       % Form approximate Schur complement flow operator S_ff^(FS) = Aff + D^(FS)
       S_ff = {cell2matrix(A(pBlk,pBlk)) + D11_mat, cell2matrix(A(pBlk,sBlk)); ...
               cell2matrix(A(sBlk,pBlk)) + D21_mat, cell2matrix(A(sBlk,sBlk))};
-      
-      % Get mechanics dimension for ApplyLeft
-      n1 = size(A_uu, 1);
 
       % Compute CPR preconditioner for S_ff
+      tIn = tic;
       obj.FlowPrec.Compute(S_ff, symMat, TV0_flow);
+      tFlow = toc(tIn);
       
       % Bind required blocks directly into Apply_L closure
       obj.Apply_L = @(b) obj.ApplyLeftCPR(b, n1, Afu);
-      obj.Apply_R = @(b) obj.ApplyRight(b);
 
    elseif strcmpi(obj.flowPrecType,'AMG')
       % Single-phase flow
@@ -112,14 +115,15 @@ function A = Compute(obj,A,symMat,varargin)
       % Compute the approximated Schur complement
       A_pp = cell2matrix(A(pBlk, pBlk));
       A_up = cell2matrix(A(uBlk, pBlk));
-      S = A_pp + obj.Ruiz.scaleMat(RR_total, pBlk);
+      S = A_pp + obj.Ruiz.scaleSparseMat(RR_total, pBlk);
 
       % Compute the preconditioner for pressure block
       sym_pp = floor(sum(symMat(pBlk, pBlk), 'all') / (numel(pBlk))^2);
+      tIn = tic;
       obj.FlowPrec.Compute(S, sym_pp, TV0_flow);
+      tFlow = toc(tIn);
 
-      obj.Apply_L = @(x) obj.ApplyLeftAMG(x, A_uu, A_up);
-      obj.Apply_R = @(x) obj.ApplyRight(x);
+      obj.Apply_L = @(x) obj.ApplyLeftAMG(x, n1, A_up);
    else
       % RACP coupling flow
       % Get the coupling block for pressure and mechanics
@@ -135,18 +139,24 @@ function A = Compute(obj,A,symMat,varargin)
          RR_d = (1 / obj.problemsolver.dt) * solver_d.R;
 
          % Compute the approximated Schur complement
-         App{b,b} = App{b,b} + obj.Ruiz.scaleMat(RR_d, b);
+         App{b,b} = App{b,b} + obj.Ruiz.scaleSparseMat(RR_d, b);
       end
 
       % Get the correct test space for RACP
       TV0_flow = TV0(pBlkvar);
 
       % Compute the preconditioner for pressure block
+      tIn = tic;
       obj.FlowPrec.Compute(App(pBlk,pBlk), symMat(pBlk,pBlk), TV0_flow);
+      tFlow = toc(tIn);
 
-      obj.Apply_L = @(x) obj.ApplyLeftAMG(x, A_uu, A_up);
-      obj.Apply_R = @(x) obj.ApplyRight(x);
+      obj.Apply_L = @(x) obj.ApplyLeftAMG(x, n1, A_up);
    end
 
+   obj.Apply_R = @(x) obj.ApplyRight(x);
+
    obj.tSetupFlow = toc(t_flow_start);
+
+   tTot = toc(tStart);
+   obj.recordSetupTime(max(0, tTot - tMech - tFlow), tMech + tFlow);
 end

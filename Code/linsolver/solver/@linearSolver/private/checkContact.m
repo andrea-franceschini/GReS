@@ -1,6 +1,6 @@
 function checkContact(obj)
    if isequal(obj.Prec.phys, 1.1)
-      if obj.generalsolver.iterConfig > obj.iterConfigOld && obj.iterConfigOld == 1
+      if obj.generalsolver.iterConfig > obj.iterConfigOld
          % If the SAM is being used then it is better to just compute it
          % wrt computing the whole preconditioner
          if strcmpi(obj.useSAM, 'none')

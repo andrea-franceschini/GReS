@@ -62,9 +62,6 @@ classdef EisenstatWalker < tolStrategy
             rawEtak = obj.lastRawEtak;
             ratio = obj.lastRatio;
             status = 'Retry';
-
-            obj.unscaledTol = targetTol;
-            obj.Tol = targetTol;
          else
             if nonlinIter ~= 1
                % Compute Choice 2 forcing term eta_k = gamma * (||F_k|| / ||F_{k-1}||)^alpha
@@ -100,28 +97,21 @@ classdef EisenstatWalker < tolStrategy
                else
                   targetTol = etak;
                end
-
-               % Persist step state for next Newton iteration and retry detection
-               obj.oldEtak = targetTol;
-               obj.normFxold = physNorm;
-               obj.lastNonlinIter = nonlinIter;
-               obj.lastPhysNorm = physNorm;
-               obj.lastRawEtak = rawEtak;
-               obj.lastRatio = ratio;
             else
                % Start from initial forcing term eta0
                ratio = NaN;
                rawEtak = obj.eta0;
                targetTol = obj.eta0;
                status = 'Init';
-
-               obj.oldEtak = obj.eta0;
-               obj.normFxold = physNorm;
-               obj.lastNonlinIter = nonlinIter;
-               obj.lastPhysNorm = physNorm;
-               obj.lastRawEtak = rawEtak;
-               obj.lastRatio = ratio;
             end
+
+            % Persist step state for next Newton iteration and retry detection
+            obj.oldEtak = targetTol;
+            obj.normFxold = physNorm;
+            obj.lastNonlinIter = nonlinIter;
+            obj.lastPhysNorm = physNorm;
+            obj.lastRawEtak = rawEtak;
+            obj.lastRatio = ratio;
 
             obj.unscaledTol = targetTol;
             obj.Tol = targetTol;

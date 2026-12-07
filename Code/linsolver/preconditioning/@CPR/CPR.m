@@ -37,29 +37,6 @@ classdef CPR < preconditioner
       % Problemsolver reference
       problemsolver
 
-      % Discretizer domains
-      domain
-
-      % Number of domains/interfaces
-      nDom
-      nInt
-
-   end
-
-   properties (GetAccess = public, SetAccess = private)
-
-      % Matrix symmetry (multiphase flow systems are nonsymmetric)
-      PrecSym = false
-
-      % AMG parameters structure
-      params
-
-      % Physics
-      phys
-
-      % Max threads
-      maxThreads
-
    end
 
    methods (Access = public)
@@ -67,53 +44,14 @@ classdef CPR < preconditioner
       % Compute the preconditioner
       A = Compute(obj,A,symMat,varargin)
 
-      % Left preconditioner application
-      function x = ApplyLeft(obj,b,ndofP,dss,Aps,Amat,pRows,invPCols)
-
-         r1 = b(1:ndofP);       % Wetting mass balance residual
-         r2 = b(ndofP+1:end);   % Non-wetting mass balance residual
-
-         % Jacobi saturation update
-         zs = zeros(size(r1));
-         valid = abs(dss) > eps*max(abs(dss));
-         zs(valid) = r1(valid) ./ dss(valid);
-
-         % Coupling update
-         wp = r2 - Aps * zs;
-
-         % AMG pressure solve
-         zp = obj.AMGP.Apply_L(wp);
-
-         % Intermediate solution and residual update
-         x1 = [zp; zs];
-         r_upd = b - Amat * x1;
-
-         % Second-stage smoothing on updated residual using FSAI
-         % Permute and inverse permute the rows to apply the permuted FSAI
-         r_int = r_upd(pRows);
-         x_int = obj.FSAI.Apply_L(r_int);
-         x2 = x_int(invPCols);
-
-         % Multiplicative combination
-         x = x1 + x2;
-      end
-
-      % Right preconditioner application (identity)
-      function x = ApplyRight(~,b,varargin)
-         x = b;
-      end
-
       % Constructor
-      function obj = CPR(debugflag,problemsolver,varargin)
+      function obj = CPR(debugflag,problemsolver)
 
          % Call base class constructor
          obj = obj@preconditioner();
 
          obj.DEBUGflag = debugflag;
          obj.problemsolver = problemsolver;
-         obj.domain = problemsolver.domains;
-         obj.nDom = problemsolver.nDom;
-         obj.nInt = problemsolver.nInterf;
 
          % Read optional cprType override from linear solver params
          lsp = problemsolver.simparams.linSolverParams;
@@ -123,8 +61,6 @@ classdef CPR < preconditioner
 
          % Create inner aAMG instance for pressure
          obj.AMGP = aAMG(debugflag, problemsolver, "pressure");
-         obj.maxThreads = obj.AMGP.maxThreads;
-         obj.params = obj.AMGP.params;
 
          % Create inner aFSAI instance for smoothing
          obj.FSAI = aFSAI(debugflag);
@@ -155,6 +91,54 @@ classdef CPR < preconditioner
          setBlockScope@preconditioner(obj, sysInfo, blockIds);
          pBlk = obj.getVarBlocks("pressure");
          obj.AMGP.setBlockScope(sysInfo, obj.precBlocks(pBlk));
+      end
+
+      % Build timing tree including pressure AMG and full-system FSAI
+      function node = getTimingTree(obj, label)
+         if nargin < 2
+            label = [];
+         end
+         node = getTimingTree@preconditioner(obj, label);
+         node.children = [obj.AMGP.getTimingTree(), obj.FSAI.getTimingTree()];
+      end
+   end
+
+   methods (Access = private)
+
+      % Left preconditioner application
+      function x = ApplyLeft(obj, b, ndofP, dss, Aps, Amat, pRows, invPCols)
+
+         r1 = b(1:ndofP);       % Wetting mass balance residual
+         r2 = b(ndofP+1:end);   % Non-wetting mass balance residual
+
+         % Jacobi saturation update
+         zs = zeros(size(r1));
+         valid = abs(dss) > eps*max(abs(dss));
+         zs(valid) = r1(valid) ./ dss(valid);
+
+         % Coupling update
+         wp = r2 - Aps * zs;
+
+         % AMG pressure solve
+         zp = obj.AMGP.Apply_L(wp);
+
+         % Intermediate solution and residual update
+         x1 = [zp; zs];
+         r_upd = b - Amat * x1;
+
+         % Second-stage smoothing on updated residual using FSAI
+         % Permute and inverse permute the rows to apply the permuted FSAI
+         r_int = r_upd(pRows);
+         x_int = obj.FSAI.Apply_L(r_int);
+         x2 = x_int(invPCols);
+
+         % Multiplicative combination
+         x = x1 + x2;
+      end
+
+      % Right preconditioner application (identity)
+      function x = ApplyRight(~, b, varargin)
+         x = b;
       end
    end
 end

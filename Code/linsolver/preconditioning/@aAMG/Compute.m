@@ -1,4 +1,5 @@
 function A = Compute(obj,A,symm,varargin)
+   tCompute = tic;
    
    % Correct if symm is a matrix
    symm = isequal(sum(diag(symm)), size(symm,1));
@@ -17,10 +18,8 @@ function A = Compute(obj,A,symm,varargin)
       % other cases is handled in the block preconditioners
 
       % Compute and apply Ruiz diagonal scaling if requested
-      if ~isempty(obj.Ruiz)
-         A = obj.Ruiz.Compute(A);
-         TV0 = obj.Ruiz.applyDinv(TV0);
-      end
+      A = obj.Ruiz.Compute(A);
+      TV0 = obj.Ruiz.scaleTestSpace(TV0);
 
       % Convert the matrix to sparse double
       A = cell2matrix(A);
@@ -29,14 +28,8 @@ function A = Compute(obj,A,symm,varargin)
    % Extract assembled numeric test space matrix for cpt_aspAMG
    TV0 = preconditioner.extractTestSpaceMatrix(TV0);
 
-   % If sym == 0 then the matrix is nonsymmetric
-   if ~symm
-      obj.params.symm = false;
-      obj.PrecSym = false;
-   else
-      obj.params.symm = true;
-      obj.PrecSym = true;
-   end
+   obj.params.symm = symm;
+   obj.PrecSym = symm;
 
    resetTimersAndDebinfo();
 
@@ -55,8 +48,16 @@ function A = Compute(obj,A,symm,varargin)
    obj.AMG_info = get_AMG_info(obj.Prec,A);
 
    % Define the preconditioner application criterion
-   obj.Apply_L = @(r) obj.ApplyLeft(r,A);
+   obj.baseApply_L = @(r) obj.ApplyLeft(r,A);
+   obj.Apply_L = obj.baseApply_L;
    obj.Apply_R = @(r) obj.ApplyRight(r);
+
+   % Reset inner SAM and store reference matrix A0
+   obj.SAM.reset();
+   obj.SAM.setA0(A, obj.PrecSym);
+
+   tComputeTotal = toc(tCompute);
+   obj.recordSetupTime(max(0, tComputeTotal - totalTime), totalTime);
 
 end
 

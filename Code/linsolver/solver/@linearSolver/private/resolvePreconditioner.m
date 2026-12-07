@@ -8,13 +8,6 @@ function prec = resolvePreconditioner(obj, generalsolver, activeBlocks, order)
 %   - "physicsFirst" (default): physics coupling outer, domain/interfaces inner
 %   - "racpFirst": saddle-point interface outer (RACP), physics coupling inner
 
-   if nargin < 4 || isempty(order)
-      order = "physicsFirst";
-   end
-   if nargin < 3 || isempty(activeBlocks)
-      activeBlocks = 1:obj.systemInfo.nBlocks;
-   end
-
    blocks = obj.systemInfo.blocks(activeBlocks);
    uniqueVars = unique([blocks.varName]);
    debugflag = obj.DEBUGflag;
@@ -23,10 +16,7 @@ function prec = resolvePreconditioner(obj, generalsolver, activeBlocks, order)
    % BASE CASE: Single physical variable remaining in active scope
    % -------------------------------------------------------------
    if numel(uniqueVars) == 1
-      [chronosFlag, prec] = chooseSinglePhys(obj, generalsolver, debugflag, uniqueVars, activeBlocks);
-      if ~chronosFlag
-         prec = [];
-      end
+      [~, prec] = chooseSinglePhys(obj, generalsolver, debugflag, uniqueVars, activeBlocks);
       return;
    end
 

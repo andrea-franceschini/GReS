@@ -5,6 +5,8 @@ function [A] = Compute(obj,A,symMat,varargin)
       error("Parent preconditioner not configured to run with multiphys multidomain");
    end
 
+   tStart = tic;
+
    % Set the symmetry of the full preconditioner
    obj.PrecSym = floor(sum(symMat,'all')/(size(symMat,1))^2);
 
@@ -14,32 +16,38 @@ function [A] = Compute(obj,A,symMat,varargin)
    % Compute or retrieve test space
    if nargin >= 4 && ~isempty(varargin{1})
       TV0 = varargin{1};
-      TV0 = TV0(uBlk);
    else
       TV0 = obj.getBlockTestSpace(obj.problemsolver);
-      TV0 = TV0(uBlk);
    end
 
    % Compute and apply Ruiz diagonal scaling if requested
    A = obj.Ruiz.Compute(A);
-   TV0 = obj.Ruiz.applyDinv(TV0, uBlk);
+   TV0 = obj.Ruiz.scaleTestSpace(TV0);
+   TV0 = TV0(uBlk);
 
    % Compute factorization of the jump block
-   obj.FSAI.Compute(A{jBlk,jBlk}, symMat(jBlk,jBlk), true);
-   invC = @(x) obj.FSAI.ApplyLeft(x);
+   tIn = tic;
+   obj.FSAI.Compute(A{jBlk,jBlk}, symMat(jBlk,jBlk));
+   tFsai = toc(tIn);
+   invC = obj.FSAI.Apply_L;
 
    % Compute reverse Schur complement of mechanics block
-   obj.S = A{uBlk,uBlk} - A{uBlk,jBlk}*invC(A{jBlk,uBlk});
+   S = A{uBlk,uBlk} - A{uBlk,jBlk}*invC(A{jBlk,uBlk});
    
    % Check in case of symmetric indefinite systems for FSAI
    innerPrecSym = obj.FSAI.PrecSym && obj.PrecSym && obj.FSAI.posDef;
 
    % Compute the innerPrec for mechanics block
-   obj.innerPrec.Compute(obj.S, innerPrecSym, TV0, true);
+   tIn = tic;
+   obj.innerPrec.Compute(S, innerPrecSym, TV0);
+   tInnerPrec = toc(tIn);
 
    % Define handles for application of the preconditioner
    obj.Apply_L = @(x) obj.ApplyLeft(x, A{uBlk,jBlk}, A{jBlk,uBlk}, invC);
    obj.Apply_R = @(x) obj.ApplyRight(x);
+
+   tTot = toc(tStart);
+   obj.recordSetupTime(max(0, tTot - tFsai - tInnerPrec), tFsai + tInnerPrec);
 
 end
 

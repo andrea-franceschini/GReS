@@ -92,9 +92,15 @@ function [x,flag] = SolveLin(obj,A,b,time,nonlinIter)
    % the residual
    if globalsymm == true && obj.Prec.PrecSym == false
       obj.requestPrecComp = true;
-   end
-   if globalsymm == true && obj.SAM.PrecSym == false && ~strcmpi(obj.useSAM,'none')
-      obj.SAM.requestComp = true;
+   elseif globalsymm == true && ~strcmpi(obj.useSAM, 'none')
+      if ~isempty(obj.SAM.N) || ~obj.SAM.PrecSym
+         if obj.hasInnerSAM
+            obj.Prec.clearSAM();
+         else
+            obj.SAM.clearForSymmetric();
+         end
+      end
+      obj.SAM.requestComp = false;
    end
 
    % If the matrix is nonSymmetric then use always GMRES
@@ -112,13 +118,7 @@ function [x,flag] = SolveLin(obj,A,b,time,nonlinIter)
       A = obj.Prec.Compute(A,symMat);
       T_setup_wall = toc(time_start);
       T_setup = T_setup_wall;
-
-      % If the preconditioner can provide a recomputation-specific setup time
-      if ismethod(obj.Prec, 'getRecomputeSetupTime')
-         T_setup_eff = obj.Prec.getRecomputeSetupTime(T_setup_wall);
-      else
-         T_setup_eff = T_setup_wall;
-      end
+      T_setup_eff = obj.Prec.getRecomputeSetupTime(T_setup_wall);
       
       % Update stats
       obj.aTimeComp = obj.aTimeComp + T_setup_wall;
@@ -127,12 +127,14 @@ function [x,flag] = SolveLin(obj,A,b,time,nonlinIter)
       obj.params.nSolveSinceLastPrecComp = 0;
       gresLog().log(3,'Finished computing the preconditioner\n');
 
-      % Reset the SAM
-      obj.SAM.reset();
+      % Reset outer SAM (inner SAM is reset inside preconditioner Compute)
+      if ~obj.hasInnerSAM
+         obj.SAM.reset();
+      end
    else
 
       % Scale the matrix using the precomputed diagonal scaling
-      A = obj.Ruiz.scaleMat(A);
+      A = obj.Ruiz.scaleCellMat(A);
 
       % Condense the domains and interfaces
       A = obj.Prec.condenseDomains(A);
@@ -159,21 +161,14 @@ function [x,flag] = SolveLin(obj,A,b,time,nonlinIter)
    % Get symmetry
    symValue = norm(Amat-Amat','f')/norm(Amat,'f');
 
-   % Store the matrix for the SAM when the preconditioner is being computed
-   % anew if SAM is used
-   if obj.requestPrecComp
-      obj.SAM.getOldMat(Amat,globalsymm);
-   end
-
-   % Computes the SAM if deemed necessary and pass the Prec to setup the
-   % apply left/right
-   obj.SAM.Compute(Amat,globalsymm,obj.Prec);
+   % Store reference matrix A0 when recomputing and compute/update SAM if needed
+   checkComputeSAM(obj, A, Amat, symMat, globalsymm);
    
    % Adjust the preconditioner to be of the correct size in the case of
    % growing mesh simulation
    obj.Prec.updateGrowingPrec(Amat);
 
-   % Apply Ruiz scaling if necessary
+   % Scale RHS b_scaled = D * b
    b = obj.Ruiz.applyD(b);
 
    % Compute if necessary the tolerance for the linear solver
@@ -184,7 +179,7 @@ function [x,flag] = SolveLin(obj,A,b,time,nonlinIter)
    obj.params.actualSolver = obj.SolverType;
    [x,flag,obj.params.iter] = krylovSolve(obj,Amat,b);
 
-   % De-apply Ruiz scaling if used
+   % Recover unscaled solution x = D * x_scaled
    obj.x0 = x;
    x = obj.Ruiz.applyD(x);
 
@@ -212,7 +207,8 @@ function [x,flag] = SolveLin(obj,A,b,time,nonlinIter)
       gresLog().log(3,'Number of solves since last preconditioner computation %d\n',obj.params.nSolveSinceLastPrecComp);
       backupb_len = size(cell2matrix(backupb),1);
       if backupb_len > 1e5
-        error('Chronos could not solve. Fallback to Matlab blocked due to excessive system size')
+         saveLinearSystem(obj, backupA, backupb, obj.nSolve + 1, true);
+         error('Chronos could not solve. Fallback to Matlab blocked due to excessive system size')
       end
       [x,~] = matlab_solve(obj,backupA,backupb,time,nonlinIter);
 
@@ -229,4 +225,24 @@ function [x,flag] = SolveLin(obj,A,b,time,nonlinIter)
    obj.recycleStrategy.recomputePrec(obj, Tend);
    obj.recycleStrategy.recomputeSAM(obj, obj.SAM, Tend);
    obj.toleranceStrategy.recordStats(obj);
+end
+
+
+
+
+
+
+
+% Function to check if SAM needs to be computed
+function checkComputeSAM(obj, A, Amat, symMat, globalsymm)
+   if obj.hasInnerSAM
+      if ~obj.requestPrecComp
+         obj.Prec.computeSAM(A, symMat);
+      end
+   else
+      if obj.requestPrecComp
+         obj.SAM.setA0(Amat, globalsymm);
+      end
+      obj.SAM.Compute(Amat, globalsymm, @(x) obj.Prec.Apply_L(x));
+   end
 end

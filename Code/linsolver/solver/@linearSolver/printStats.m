@@ -9,6 +9,7 @@ function varargout = printStats(obj, varargin)
 %   obj.printStats('default')
 %   obj.printStats('detailed')
 %   obj.printStats('all')
+%   obj.printStats(..., 'save', filepath)
 %   stats = obj.printStats(...)
 %
 % Verbosity Levels (0 to 4):
@@ -16,19 +17,25 @@ function varargout = printStats(obj, varargin)
 %   1 - 'short'     : Print aggregated summary metrics only.
 %   2 - 'default'   : Standard overview table + summary metrics.
 %   3 - 'detailed'  : Detailed table (+ NL-It, PrecEff, TolScaled, DeltaT) + summary.
-%   4 - 'all'       : Comprehensive table (+ SAMTime, Symm), EW statistics table (if active).
+%   4 - 'all'       : Comprehensive table (+ SAMTime, Symm), EW statistics table, and Prec timing table.
 %
 % Additional Options:
-%   'ew' - Explicitly display Eisenstat-Walker statistics table regardless of level.
+%   'ew'            - Explicitly display Eisenstat-Walker statistics table regardless of level.
+%   'prec'          - Explicitly display preconditioner setup timing breakdown regardless of level.
+%   'save', path    - Save the full stats struct to a .mat file (.mat appended if omitted).
 
-   % Allocate zero SAM timings if Semi-Algebraic Multigrid was not active
-   if strcmpi(obj.useSAM, 'none')
-      obj.SAM.CompLin = zeros(size(obj.precCompLin));
+   [savePath, args] = extractSaveOption(varargin);
+
+   if ~isempty(obj.SAM)
+      samTime = sum(obj.SAM.CompLin);
+   else
+      samTime = 0;
    end
 
    % Determine verbosity level (default = 2: 'default' / 'standard')
-   verbosity = parseVerbosity(varargin{:});
-   showEW = any(strcmpi(varargin, 'ew')) || (verbosity >= 4);
+   verbosity = parseVerbosity(args{:});
+   showEW = any(strcmpi(args, 'ew')) || (verbosity >= 4);
+   showPrec = any(strcmpi(args, 'prec')) || (verbosity >= 4);
 
    % Print table if verbosity >= 2
    if verbosity >= 2
@@ -77,47 +84,132 @@ function varargout = printStats(obj, varargin)
       obj.toleranceStrategy.printStats();
    end
 
+   % Print preconditioner setup timing breakdown if requested
+   if showPrec && verbosity > 0 && ~isempty(obj.Prec)
+      printPrecTimingTable(obj);
+   end
+
    % Print summary statistics for verbosity >= 1
    if verbosity >= 1
       fprintf('Average Preconditioner computation time = %e\n', obj.aTimeComp / max(1, obj.nComp));
       fprintf('Preconditioner computed %d times\n', numel(obj.whenComputed));
       if ~strcmpi(obj.useSAM, 'none')
          nnzSAMcomp = nnz(obj.SAM.CompLin);
-         fprintf('Average SAM computation time = %e\n', sum(obj.SAM.CompLin) / max(1, nnzSAMcomp));
+         fprintf('Average SAM computation time = %e\n', samTime / max(1, nnzSAMcomp));
          fprintf('SAM computed %d times\n', nnzSAMcomp);
       end
       fprintf('Average Solve time = %e\n', obj.aTimeSolve / max(1, obj.nSolve));
       fprintf('Average number of iterations = %f\n', obj.aIter / max(1, obj.nSolve));
       fprintf('Max number of iterations = %d\n', obj.maxIter);
       fprintf('Total time for computation of the linear systems = %e\n', ...
-         obj.aTimeComp + obj.aTimeSolve + sum(obj.SAM.CompLin));
+         obj.aTimeComp + obj.aTimeSolve + samTime);
       fprintf('Max system size = %d\n', obj.systemSize);
    end
 
-   % Return structured metrics when requested by caller
+   % Build structured metrics when returned or saved to disk
+   if nargout > 0 || ~isempty(savePath)
+      stats = buildStatsStruct(obj, samTime);
+   end
+
+   if ~isempty(savePath)
+      [parentDir, ~, ext] = fileparts(savePath);
+      if isempty(ext)
+         savePath = [savePath, '.mat'];
+      end
+      if ~isempty(parentDir) && ~isfolder(parentDir)
+         mkdir(parentDir);
+      end
+      save(savePath, 'stats');
+      if verbosity > 0
+         fprintf('Saved solver statistics to %s\n', savePath);
+      end
+   end
+
    if nargout > 0
-      stats = struct();
-      stats.nSolve       = obj.nSolve;
-      stats.nComp        = numel(obj.whenComputed);
-      stats.whenComputed = obj.whenComputed;
-      stats.totalIter    = obj.aIter;
-      stats.avgIter      = obj.aIter / max(1, obj.nSolve);
-      stats.maxIter      = obj.maxIter;
-      stats.iterLin      = obj.iterLin;
-      stats.timeLin      = obj.timeLin;
-      stats.solveTLin    = obj.solveTLin;
-      stats.precCompLin  = obj.precCompLin;
-      stats.precEffLin   = obj.precEffLin;
-      stats.tolReqLin    = obj.tolReqLin;
-      stats.scaledTolLin = obj.scaledTolLin;
-      stats.tolReachLin  = obj.tolReachLin;
-      stats.newtonLin    = obj.newtonLin;
-      stats.totalTime    = obj.aTimeComp + obj.aTimeSolve + sum(obj.SAM.CompLin);
-      stats.systemSize   = obj.systemSize;
-      stats.solverType   = obj.SolverType;
       varargout{1} = stats;
    end
 
+end
+
+% Extract ('save', filepath) before parsing verbosity and table flags
+function [savePath, args] = extractSaveOption(argsIn)
+   savePath = '';
+   args = {};
+   i = 1;
+   while i <= numel(argsIn)
+      arg = argsIn{i};
+      if (ischar(arg) || (isstring(arg) && isscalar(arg))) && strcmpi(arg, 'save')
+         if i + 1 > numel(argsIn)
+            error('linearSolver:printStats:MissingSavePath', ...
+               'Option ''save'' must be followed by a non-empty file path.');
+         end
+         nextArg = argsIn{i + 1};
+         if ~(ischar(nextArg) || (isstring(nextArg) && isscalar(nextArg))) || ...
+               strlength(strtrim(string(nextArg))) == 0
+            error('linearSolver:printStats:InvalidSavePath', ...
+               'Option ''save'' requires a non-empty char or string file path.');
+         end
+         savePath = char(nextArg);
+         i = i + 2;
+      else
+         args{end+1} = arg; %#ok<AGROW>
+         i = i + 1;
+      end
+   end
+end
+
+% Build complete diagnostic statistics struct including SAM and metadata
+function stats = buildStatsStruct(obj, samTime)
+   n = numel(obj.precCompLin);
+   samCompLin = zeros(1, n);
+   if ~strcmpi(obj.useSAM, 'none') && ~isempty(obj.SAM) && ~isempty(obj.SAM.CompLin)
+      rawSam = reshape(obj.SAM.CompLin, 1, []);
+      m = min(numel(rawSam), n);
+      samCompLin(1:m) = rawSam(1:m);
+   end
+
+   stats = struct();
+   stats.nSolve       = obj.nSolve;
+   stats.nComp        = numel(obj.whenComputed);
+   stats.whenComputed = obj.whenComputed;
+   stats.totalIter    = obj.aIter;
+   stats.avgIter      = obj.aIter / max(1, obj.nSolve);
+   stats.maxIter      = obj.maxIter;
+   stats.iterLin      = obj.iterLin;
+   stats.timeLin      = obj.timeLin;
+   stats.solveTLin    = obj.solveTLin;
+   stats.precCompLin  = obj.precCompLin;
+   stats.precEffLin   = obj.precEffLin;
+   stats.tolReqLin    = obj.tolReqLin;
+   stats.scaledTolLin = obj.scaledTolLin;
+   stats.tolReachLin  = obj.tolReachLin;
+   stats.newtonLin    = obj.newtonLin;
+   stats.totalTime    = obj.aTimeComp + obj.aTimeSolve + samTime;
+   stats.systemSize   = obj.systemSize;
+   stats.solverType   = obj.SolverType;
+
+   stats.samCompLin   = samCompLin;
+   stats.samTime      = samTime;
+   stats.nSAM         = nnz(samCompLin);
+   if ~strcmpi(obj.useSAM, 'none') && isa(obj.SAM, 'SAM')
+      stats.samTMexHist   = obj.SAM.tMexHist;
+      stats.samTTotalHist = obj.SAM.tTotalHist;
+   else
+      stats.samTMexHist   = [];
+      stats.samTTotalHist = [];
+   end
+   stats.symFlagLin   = obj.symFlagLin;
+   stats.Delta_T      = obj.Delta_T;
+   if ~isempty(obj.Prec)
+      stats.precTree = obj.Prec.getTimingTree();
+      stats.precName = class(obj.Prec);
+   else
+      stats.precTree = [];
+      stats.precName = '';
+   end
+   stats.useSAM       = char(obj.useSAM);
+   stats.hasInnerSAM  = obj.hasInnerSAM;
+   stats.ruizActive   = ~isempty(obj.Ruiz) && obj.Ruiz.scalingFlag;
 end
 
 % =========================================================================
@@ -170,7 +262,7 @@ function activeCols = getTableColumns(obj, verbosity)
       struct('name', 'PhysTime', 'width', 8, 'minVerb', 2, 'isAvail', @() true, ...
              'getValue', @(o, i) formatNum('%.2e', o.timeLin, i, 8)), ...
       struct('name', 'Sol N.', 'width', 6, 'minVerb', 2, 'isAvail', @() true, ...
-             'getValue', @(o, i) formatInt('%6d', i)), ...
+             'getValue', @(~, i) sprintf('%6d', i)), ...
       struct('name', 'NL-It', 'width', 5, 'minVerb', 3, 'isAvail', @() hasNewton, ...
              'getValue', @(o, i) formatNum('%5d', o.newtonLin, i, 5)), ...
       struct('name', 'Iter', 'width', 4, 'minVerb', 2, 'isAvail', @() true, ...
@@ -219,10 +311,6 @@ function str = formatNum(fmt, arr, idx, width)
    end
 end
 
-function str = formatInt(fmt, val)
-   str = sprintf(fmt, val);
-end
-
 function str = formatPrecTime(obj, idx)
    val = 0;
    if idx <= numel(obj.precCompLin)
@@ -234,5 +322,51 @@ function str = formatPrecTime(obj, idx)
    str = sprintf('%.2e', val);
    if length(str) < 8
       str = [repmat(' ', 1, 8 - length(str)), str];
+   end
+end
+
+% =========================================================================
+% Helper: Print recursive preconditioner setup timing breakdown table
+% =========================================================================
+function printPrecTimingTable(obj)
+   tree = obj.Prec.getTimingTree();
+   sepLine = [repmat('-', 1, 66), '\n'];
+
+   fprintf(['\n', sepLine]);
+   fprintf('Preconditioner Setup Timing Breakdown (avg s per build)\n');
+   fprintf(sepLine);
+   fprintf('| %-30s | %5s | %10s | %10s |\n', 'Component', 'Count', 'Self (s)', 'Total (s)');
+   fprintf(sepLine);
+
+   printTreeNode(tree, 0);
+
+   if ~strcmpi(obj.useSAM, 'none')
+      if obj.hasInnerSAM
+         samLabel = sprintf('SAM (Schur, %s)', char(obj.useSAM));
+      else
+         samLabel = sprintf('SAM (Full, %s)', char(obj.useSAM));
+      end
+      samCount = numel(obj.SAM.tMexHist);
+      samSelf = preconditioner.meanOrZero(obj.SAM.tMexHist);
+      samTotal = preconditioner.meanOrZero(obj.SAM.tTotalHist);
+      fprintf(sepLine);
+      fprintf('| %-30s | %5d | %10.4e | %10.4e |\n', ...
+         samLabel, samCount, samSelf, samTotal);
+   end
+
+   fprintf(sepLine);
+   fprintf('\n');
+end
+
+function printTreeNode(node, depth)
+   indent = repmat('  ', 1, depth);
+   label = [indent, node.name];
+   if length(label) > 30
+      label = label(1:30);
+   end
+   fprintf('| %-30s | %5d | %10.4e | %10.4e |\n', ...
+      label, node.count, node.avgSelf, node.avgTotal);
+   for k = 1:numel(node.children)
+      printTreeNode(node.children(k), depth + 1);
    end
 end
