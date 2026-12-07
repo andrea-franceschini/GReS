@@ -22,7 +22,7 @@ in a nonConforming simulation.
   <Interface masterDomain="1" masterSurface="6" slaveDomain="2" slaveSurface="5">
     <Constraint>
       <SolidMechanicsContact augmentationParameter="1e3" multiplierType="P0"
-                             isSmooth="0" stabilizationScale="0.1">
+                             isSmooth="0" stabilizationScale="1.0">
         <quadrature type="SegmentBasedQuadrature" gaussOrder="4" />
 
       <Coulomb
@@ -37,7 +37,7 @@ in a nonConforming simulation.
                     sliding = "1e-4"
                     normalGap = "1e-5"
                     normalTraction = "1e-3"
-                    tangentialViolation = "1e-3"
+                    tangentialViolation = "0.0"
                     minLimitTraction = "1e-8"
                     areaChange = "1e-4"
                     maxActiveSetChange = "12"

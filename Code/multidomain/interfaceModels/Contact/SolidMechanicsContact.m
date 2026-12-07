@@ -601,9 +601,9 @@ classdef SolidMechanicsContact < MortarContinuity
 
     end
 
-    function computeContactMatricesAndRhsOld(obj)
-      computeContactMatricesAndRhs(obj);
-    end
+    % function computeContactMatricesAndRhsOld(obj)
+    %   computeContactMatricesAndRhs(obj);
+    % end
 
     function computeContactMatricesAndRhs(obj)
 
