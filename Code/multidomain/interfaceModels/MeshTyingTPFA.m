@@ -66,6 +66,8 @@ classdef MeshTyingTPFA < InterfaceSolver
       mob(1) = 1/obj.domains(1).materials.getFluid().getDynViscosity();
       mob(2) = 1/obj.domains(2).materials.getFluid().getDynViscosity();
 
+      dt = getState(obj).time - getStateOld(obj).time;
+
       % reset the jacobian blocks
       obj.setJmu(MortarSide.slave, []);
       obj.setJmu(MortarSide.master, []);
@@ -75,8 +77,8 @@ classdef MeshTyingTPFA < InterfaceSolver
       assembleMatrices(obj,mob); 
       [rhsMaster,rhsSlave,rhsInterf] = computeRhs(obj,mob);
 
-      addRhs(obj,MortarSide.master,rhsMaster);
-      addRhs(obj,MortarSide.slave,rhsSlave);
+      addRhs(obj,MortarSide.master,dt*rhsMaster);
+      addRhs(obj,MortarSide.slave,dt*rhsSlave);
       obj.rhsConstraint = rhsInterf;
 
     end
@@ -87,6 +89,8 @@ classdef MeshTyingTPFA < InterfaceSolver
       % assemble half transmissibilities
 
       Tff = sparse(obj.nMult,obj.nMult);
+
+      dt = getState(obj).time - getStateOld(obj).time;
 
       for side = [MortarSide.master,MortarSide.slave]
 
@@ -107,9 +111,9 @@ classdef MeshTyingTPFA < InterfaceSolver
         Tuu = sparse(neighs,neighs,hT,nDoF,nDoF);
 
         addJmu(obj,side,-Tfu);
-        addJum(obj,side,-Tfu');
+        addJum(obj,side,-dt*Tfu');
         obj.flowModels{s}.domain.J{idPressure,idPressure} = ...
-          obj.flowModels{s}.domain.J{idPressure,idPressure} + Tuu;
+          obj.flowModels{s}.domain.J{idPressure,idPressure} + dt*Tuu;
 
         Tff = Tff + sparse(obj.intersectionToSlave,...
           obj.intersectionToSlave,hT,obj.nMult,obj.nMult);

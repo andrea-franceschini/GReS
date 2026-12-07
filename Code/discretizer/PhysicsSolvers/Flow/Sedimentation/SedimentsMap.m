@@ -148,15 +148,28 @@ classdef SedimentsMap < handle
           if ~ismissing(item)
             if checkMat(item.materialFlag)
               ref=item.value;
-              xpos = 1:obj.dim(1);
-              ypos = 1:obj.dim(2);
-              polyXA = (xpos-obj.dim(1))/(1-obj.dim(1));
-              polyXB = (xpos-1)/(obj.dim(1)-1);
-              polyYA = (ypos-obj.dim(2))/(1-obj.dim(2));              
-              polyYB = (ypos-1)/(obj.dim(2)-1);              
+
+              % Normalized spatial coordinates
+              xpos = linspace(0,1,obj.dim(1));
+              ypos = linspace(0,1,obj.dim(2));
+
+              % Handle single-cell dimensions
+              if obj.dim(1) == 1
+                xpos = 0.5;
+              end
+              if obj.dim(2) == 1
+                ypos = 0.5;
+              end
+
+              % Bilinear interpolation coefficients
+              polyXA = 1-xpos;
+              polyXB = xpos;
+              polyYA = 1-ypos;
+              polyYB = ypos;
               values = ref(1)*polyXA'.*polyYA + ref(2)*polyXB'.*polyYA ...
                 + ref(3)*polyXA'.*polyYB + ref(4)*polyXB'.*polyYB;
-              map(:, item.materialFlag) = values(:);
+
+              map(:,item.materialFlag) = values(:);
               checkMat(item.materialFlag) = false;
             end
           end
@@ -195,26 +208,48 @@ classdef SedimentsMap < handle
 
     function values = dataMap(obj, data)
       % DATAMAP Loads spatial sediment map from file.
+
+      fid = fopen(data.file);
+      val_ref = cell2mat(textscan(fid,'%f','Delimiter','\n'));
+      fclose(fid);
+
       if isequal(obj.dim, data.division)
-        fid = fopen(data.file);
-        values = cell2mat(textscan(fid,'%f','Delimiter','\n'));
-        fclose(fid);
+        values = val_ref;        
       else
-        fid = fopen(data.file);
-        val_ref = cell2mat(textscan(fid,'%f','Delimiter','\n'));
-        fclose(fid);
         mapDim = data.division;
-        val_ref = reshape(val_ref,[mapDim(2) mapDim(1)])';
-        % val_ref = reshape(val_ref,mapDim)';
-        [x_ref, y_ref] = meshgrid(0:1/(mapDim(1)-1):1, 0:1/(mapDim(2)-1):1);
-        [x_new, y_new] = meshgrid(0:1/(obj.dim(1)-1):1, 0:1/(obj.dim(2)-1):1);
-        values = reshape(interp2(x_ref, y_ref, val_ref', x_new, y_new, 'cubic')',[],1);
+        m = mapDim(1);
+        n = mapDim(2);
+        nx = obj.dim(1);
+        ny = obj.dim(2);
+        x_ref = linspace(0,1,m);
+        y_ref = linspace(0,1,n);
+        x_new = linspace(0,1,nx);
+        y_new = linspace(0,1,ny);
+        val_ref = reshape(val_ref,[n,m])';
+        if m > 1 && n > 1
+          % Two-dimensional interpolation
+          [X_ref,Y_ref] = meshgrid(x_ref,y_ref);
+          [X_new,Y_new] = meshgrid(x_new,y_new);
+          values = interp2(X_ref,Y_ref,val_ref',X_new,Y_new)';
+        elseif m > 1
+          % Interpolation along X, uniform along Y
+          values = interp1(x_ref,val_ref(:),x_new);
+          values = repmat(values(:),1,ny);
+        elseif n > 1
+          % Interpolation along Y, uniform along X
+          values = interp1(y_ref,val_ref(:),y_new);
+          values = repmat(values(:)',nx,1);
+        else
+          % Uniform sediment distribution
+          values = repmat(val_ref,nx,ny);
+        end
+        values = imgaussfilt(values, 1);         % light smoothing
+        values = values(:);
       end
       values(values<0)=0;
 
       % smoothing the data.
-      values = reshape(values,obj.dim(1),obj.dim(2));
-      values = imgaussfilt(values, 1);         % light smoothing
+      values = reshape(values,obj.dim(1),obj.dim(2));      
       values = reshape(values,[],1);
     end
 
