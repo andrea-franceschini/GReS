@@ -180,7 +180,6 @@ function [x,flag] = SolveLin(obj,A,b,time,nonlinIter)
    [x,flag,obj.params.iter] = krylovSolve(obj,Amat,b);
 
    % Recover unscaled solution x = D * x_scaled
-   obj.x0 = x;
    x = obj.Ruiz.applyD(x);
 
    % Restore solution vector to raw discretizer order
