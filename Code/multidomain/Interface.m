@@ -361,7 +361,7 @@ classdef Interface < handle
       if ~gridInterf.isGeometryProcessed()
         gridInterf.processGeometry();
       end
-      obj.grid = InterfaceGrid(gridInterf,grid1,grid2);
+      obj.grid = InterfaceGrid(gridInterf,grid1,grid2,optionArgs{:});
 
       if isempty(obj.grid.neighbors)
         error("No connections found for interface")
