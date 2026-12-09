@@ -31,12 +31,12 @@ classdef EisenstatWalker < tolStrategy
    end
 
    methods
-      function obj = EisenstatWalker(generalsolver)
+      function obj = EisenstatWalker(simparams)
          % Set floor minEtak = linearTol and read optional initial forcing term eta0
-         obj@tolStrategy(generalsolver);
+         obj@tolStrategy(simparams);
          obj.minEtak = obj.linearTol;
 
-         lsp = generalsolver.simparams.linSolverParams;
+         lsp = simparams.linSolverParams;
          if isfield(lsp, 'eta0')
             obj.eta0 = str2double(string(lsp.eta0));
          end
@@ -63,6 +63,7 @@ classdef EisenstatWalker < tolStrategy
             ratio = obj.lastRatio;
             status = 'Retry';
          else
+            obj.updateRhsNormIt0(nonlinIter, physNorm);
             if nonlinIter ~= 1
                % Compute Choice 2 forcing term eta_k = gamma * (||F_k|| / ||F_{k-1}||)^alpha
                ratio = physNorm / obj.normFxold;

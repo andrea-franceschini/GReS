@@ -19,8 +19,8 @@ classdef fixedStress < preconditioner
 
    properties (Access = private)
 
-      % Problemsolver params
-      problemsolver
+      % Model handle
+      model
 
       % Discretizer
       domain
@@ -42,7 +42,7 @@ classdef fixedStress < preconditioner
       end
 
       % Constructor Function
-      function obj = fixedStress(debugflag,problemsolver)
+      function obj = fixedStress(debugflag,model,simparams)
 
          % Call the constructor of the abstract class
          obj = obj@preconditioner();
@@ -50,9 +50,9 @@ classdef fixedStress < preconditioner
          % Set the debugflag
          obj.DEBUGflag = debugflag;
 
-         % Get the domains
-         obj.problemsolver = problemsolver;
-         obj.domain = problemsolver.domains;
+         % Store model and domains
+         obj.model = model;
+         obj.domain = model.domains;
 
          % Check if two-phase flow is present
          hasSat = false;
@@ -64,17 +64,17 @@ classdef fixedStress < preconditioner
          end
 
          % Create the inner mechanics AMG preconditioner
-         obj.MechPrec = aAMG(debugflag,problemsolver,"displacements");
+         obj.MechPrec = aAMG(debugflag,model,simparams,"displacements");
 
          % The two versions supported for single domain are the following,
          % but RACP as flowPrec is supported as well in the case of
          % multiple domains
          if hasSat
             obj.flowPrecType = 'CPR';
-            obj.FlowPrec = CPR(debugflag, problemsolver);
+            obj.FlowPrec = CPR(debugflag, model, simparams);
          else
             obj.flowPrecType = 'AMG';
-            obj.FlowPrec = aAMG(debugflag,problemsolver,"pressure");
+            obj.FlowPrec = aAMG(debugflag,model,simparams,"pressure");
          end
       end
 
@@ -146,8 +146,7 @@ classdef fixedStress < preconditioner
       end
 
       % Scale the system matrix and RHS to rate form
-      function [A, b] = scaleSystem(obj, A, b)
-         dt = obj.problemsolver.dt;
+      function [A, b] = scaleSystem(obj, A, b, dt)
          flowRows = obj.getVarBlocks(["pressure", "saturation"]);
 
          % Scale flow rows of matrix A by 1/dt
@@ -214,13 +213,13 @@ classdef fixedStress < preconditioner
          %    return;
          % end
 
-         % Loop over the domains
+         % Loop over the interfaces
          for i = interfaces
-            % Get the interface solver
-            mSolver = obj.problemsolver.interfaces(obj.blockInfo(i).interfId);
+            blk = obj.blockInfo(i);
+            interf = obj.model.interfaces(blk.interfId);
 
-            % Ask if it is currently linear
-            isLin = mSolver{1}.isLinear();
+            % Ask if the constraint is currently linear
+            isLin = interf.getConstraint(blk.solverType).isLinear();
 
             % Fast exit if false
             if isLin == false

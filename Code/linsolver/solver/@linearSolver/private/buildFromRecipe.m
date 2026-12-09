@@ -1,8 +1,8 @@
-function prec = buildFromRecipe(obj, recipe, generalsolver)
+function prec = buildFromRecipe(obj, recipe, model, simparams)
 % BUILDFROMRECIPE Recursively instantiates preconditioners from declarative recipe struct
 %
 % Usage:
-%   prec = obj.buildFromRecipe(recipe, generalsolver)
+%   prec = obj.buildFromRecipe(recipe, model, simparams)
 
    if ischar(recipe) || isstring(recipe)
       recipe = struct('type', string(recipe));
@@ -13,19 +13,19 @@ function prec = buildFromRecipe(obj, recipe, generalsolver)
    switch string(recipe.type)
       case "aAMG"
          phys = getFieldOr(recipe, 'physics', "displacements");
-         prec = aAMG(debugflag, generalsolver, phys);
+         prec = aAMG(debugflag, model, simparams, phys);
       case "multiDomAMG"
          phys = getFieldOr(recipe, 'physics', "pressure");
-         prec = multiDomAMG(debugflag, generalsolver, phys);
+         prec = multiDomAMG(debugflag, model, simparams, phys);
       case "RACP"
          phys = getFieldOr(recipe, 'physics', "displacements");
-         prec = RACP(debugflag, generalsolver, phys);
+         prec = RACP(debugflag, model, simparams, phys);
       case "fixedStress"
-         prec = fixedStress(debugflag, generalsolver);
+         prec = fixedStress(debugflag, model, simparams);
       case "CPR"
-         prec = CPR(debugflag, generalsolver);
+         prec = CPR(debugflag, model, simparams);
       case "efemPrec"
-         prec = efemPrec(debugflag, generalsolver, obj.nsyTol);
+         prec = efemPrec(debugflag, model, simparams, obj.nsyTol);
       otherwise
          gresLog().warning(3, sprintf('Unknown preconditioner type: %s. Falling back to MATLAB solver.', recipe.type));
          prec = [];
@@ -39,7 +39,7 @@ function prec = buildFromRecipe(obj, recipe, generalsolver)
       for i = 1:numel(fields)
          fName = fields{i};
          childNode = recipe.subPrecs.(fName);
-         childPrec = buildFromRecipe(obj, childNode, generalsolver);
+         childPrec = buildFromRecipe(obj, childNode, model, simparams);
          if isempty(childPrec)
             prec = [];
             return;

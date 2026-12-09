@@ -13,7 +13,7 @@ if ~shouldSave
 end
 
 % Extract spatial grid coordinates from domain models
-coordinates = getCoordinates(obj.generalsolver);
+coordinates = getCoordinates(obj.model);
 filename = sprintf('linearSystem_solve%d.mat', currentSolve);
 
 % Extract scaling flag and active preconditioner class
@@ -27,7 +27,7 @@ timeRelaxation = 0;
 R = [];
 props = struct();
 if isa(obj.Prec, 'fixedStress')
-   dom1 = obj.generalsolver.domains(1);
+   dom1 = obj.model.domains(1);
    if ismember("MultiphasePoromechanics", dom1.solverNames)
       biot = dom1.getPhysicsSolver("MultiphasePoromechanics");
    elseif ismember("BiotFullyCoupled", dom1.solverNames)
@@ -63,9 +63,9 @@ end
 physics = [obj.systemInfo.varBlocks.varName];
 
 % Extract solver parameters and time step
-dt = obj.generalsolver.dt;
+dt = obj.solutionScheme.dt;
 solverType = obj.SolverType;
-tol = obj.generalsolver.simparams.relTol;
+tol = obj.simparams.relTol;
 maxit = obj.params.maxit;
 restart = obj.params.restart;
 
@@ -76,10 +76,10 @@ gresLog().log(3, 'Saved linear system solve %d to %s\n', currentSolve, filename)
 end
 
 % Extract spatial grid coordinates from domain objects across single or multiple domains
-function coordinates = getCoordinates(generalsolver)
-if numel(generalsolver.domains) == 1
-   coordinates = generalsolver.domains(1).grid.coordinates;
+function coordinates = getCoordinates(model)
+if numel(model.domains) == 1
+   coordinates = model.domains(1).grid.coordinates;
 else
-   coordinates = arrayfun(@(d) d.grid.coordinates, generalsolver.domains, 'UniformOutput', false);
+   coordinates = arrayfun(@(d) d.grid.coordinates, model.domains, 'UniformOutput', false);
 end
 end

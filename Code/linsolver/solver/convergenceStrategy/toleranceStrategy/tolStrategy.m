@@ -2,8 +2,11 @@ classdef (Abstract) tolStrategy < handle
    % Abstract base class for linear solver tolerance selection strategies.
 
    properties (SetAccess = protected, GetAccess = public)
-      % General solver handle
-      generalsolver
+      % Simulation parameters handle
+      simparams
+
+      % Initial nonlinear residual norm captured at Newton iteration 1
+      rhsNormIt0 = 0
 
       % Effective tolerance passed to the linear solver
       Tol
@@ -19,20 +22,20 @@ classdef (Abstract) tolStrategy < handle
    end
 
    methods
-      function obj = tolStrategy(generalsolver)
-         % Bind general solver handle and inherit nonlinear relTol as linear-step default
+      function obj = tolStrategy(simparams)
+         % Bind simulation parameters and inherit nonlinear relTol as linear-step default
          arguments
-            generalsolver (1,1) {mustBeNonempty}
+            simparams (1,1) {mustBeNonempty}
          end
 
-         obj.generalsolver = generalsolver;
-         obj.linearTol = generalsolver.simparams.relTol;
+         obj.simparams = simparams;
+         obj.linearTol = simparams.relTol;
       end
 
       function tauNL = getTauNL(obj)
          % Compute effective nonlinear stopping target max(absTol, relTol * ||r_0||)
-         tauNL = obj.generalsolver.simparams.absTol;
-         tauNL = max(tauNL, obj.generalsolver.simparams.relTol * obj.generalsolver.rhsNormIt0);
+         tauNL = obj.simparams.absTol;
+         tauNL = max(tauNL, obj.simparams.relTol * obj.rhsNormIt0);
       end
 
       function recordStats(~, ~)
@@ -45,6 +48,13 @@ classdef (Abstract) tolStrategy < handle
    end
 
    methods (Access = protected)
+      function updateRhsNormIt0(obj, nonlinIter, physNorm)
+         % Anchor initial nonlinear residual norm at the first Newton iteration
+         if nonlinIter == 1
+            obj.rhsNormIt0 = physNorm;
+         end
+      end
+
       function physNorm = getPhysNorm(~, backupb)
          % Return Euclidean norm of the unscaled physical RHS
          physNorm = norm(cell2matrix(backupb));

@@ -116,8 +116,8 @@ function [x, stats, flag, relres, iter, resvec] = solveSingle(matFile, varargin)
    % Construct mock simulation context providing domain DOF managers and physics solvers.
    % This allows linearSolver to automatically choose physics-aware preconditioners (CPR,
    % fixedStress, RACP) without duplicating assembly or simulation harness code.
-   mockSolver = buildMockSolver(coordinates, opt.physics, A, dt, opt.tol, linParams, R, props);
-   lin = linearSolver(mockSolver, opt.physics);
+   mockScheme = buildMockSolver(coordinates, opt.physics, A, dt, opt.tol, linParams, R, props);
+   lin = linearSolver(mockScheme, opt.physics);
 
    % Apply explicit user solver and preconditioner overrides
    if ~isDirect
@@ -211,11 +211,11 @@ function rowSizes = getBlockRowSizes(A)
    end
 end
 
-% Build a lightweight simulation harness mimicking generalsolver.
+% Build a lightweight simulation harness mimicking SolutionScheme and Model.
 % This provides degrees of freedom, coordinate mappings, and physics solver
 % handles needed by coupled block preconditioners (fixedStress, CPR, RACP)
 % without requiring the full simulation problem or mesh classes.
-function mockSolver = buildMockSolver(coordinates, physics, A, dt, tol, linParams, R, props)
+function mockScheme = buildMockSolver(coordinates, physics, A, dt, tol, linParams, R, props)
 
    % Normalize coordinates into cell array to treat single-domain and
    % multi-domain problems uniformly without nested cell checks
@@ -248,6 +248,7 @@ function mockSolver = buildMockSolver(coordinates, physics, A, dt, tol, linParam
       coords_d = coordinates{d};
       nc = max(size(coords_d, 1), size(A{d, d}, 1));
 
+      dom(d).id = d;
       dom(d).grid.coordinates = coords_d;
       dom(d).solverNames = "GenericSolver";
       dom(d).dofm.getNumberOfVariables = @() nVarsPerDom;
@@ -268,29 +269,41 @@ function mockSolver = buildMockSolver(coordinates, physics, A, dt, tol, linParam
       dom(d).getPhysicsSolver = @(name) dummySolver;
    end
 
-   % Initialize linear interface placeholders for mortar contact blocks
-   interfaces = cell(nInt, 1);
-   for i = 1:nInt
-      intBlock = nDom * nVarsPerDom + i;
-      intDof = rowSizes(intBlock);
-      interfaces{i} = struct('isLinear', @() true, ...
-                             'domainId', [1, min(2, nDom)], ...
-                             'getCoupledVariables', @() domPhysics(1), ...
-                             'multiplierLocation', "surface", ...
-                             'getNumbDoF', @() intDof);
+   % Initialize linear interface placeholders matching Model/Interface/Constraint layout
+   if nInt == 0
+      interfaces = struct([]);
+   else
+      interfaces = struct();
+      for i = 1:nInt
+         intBlock = nDom * nVarsPerDom + i;
+         intDof = rowSizes(intBlock);
+         coupledVar = domPhysics(1);
+         multField = "multiplier_" + coupledVar;
+         mockConstraint = struct('getField', @() multField, ...
+                                 'getCoupledField', @() coupledVar, ...
+                                 'isLinear', @() true);
+         interfaces(i).domains = [dom(1); dom(min(2, nDom))];
+         interfaces(i).dofm.getNumberOfVariables = @() 1;
+         interfaces(i).dofm.getVariableId = @(name) 1;
+         interfaces(i).dofm.getNumbDoF = @(v) intDof;
+         interfaces(i).getConstraintNames = @() "MortarContinuity";
+         interfaces(i).getConstraint = @(name) mockConstraint;
+         interfaces(i).isLinear = @() true;
+      end
    end
 
-   % Assemble mock solver root structure
-   mockSolver = struct();
-   mockSolver.dt = dt;
-   mockSolver.simparams.relTol = tol;
-   mockSolver.simparams.absTol = 1e-12;
-   mockSolver.simparams.linSolverParams = linParams;
-   mockSolver.nDom = nDom;
-   mockSolver.nInterf = nInt;
-   mockSolver.interfaces = interfaces;
-   mockSolver.domains = dom;
-   mockSolver.iterConfig = 1;
+   % Assemble mock Model and SolutionScheme root structure
+   mockModel = struct();
+   mockModel.domains = dom;
+   mockModel.interfaces = interfaces;
+
+   mockScheme = struct();
+   mockScheme.model = mockModel;
+   mockScheme.dt = dt;
+   mockScheme.simparams.relTol = tol;
+   mockScheme.simparams.absTol = 1e-12;
+   mockScheme.simparams.linSolverParams = linParams;
+   mockScheme.iterConfig = 1;
 end
 
 % Collect solve statistics, timings, and calculate true and relative residuals
@@ -396,7 +409,11 @@ end
 
 % Return mock DOF count for variable
 function nDof = getMockVarDof(name, domPhysics, d, nVarsPerDom, rowSizes, nc)
-   idx = find(domPhysics == string(name), 1);
+   if isnumeric(name)
+      idx = name;
+   else
+      idx = find(domPhysics == string(name), 1);
+   end
    blk = (d - 1) * nVarsPerDom + idx;
    if blk <= numel(rowSizes)
       nDof = rowSizes(blk);

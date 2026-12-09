@@ -19,14 +19,14 @@ classdef RACP < preconditioner
 %       
 %
 %   Usage:
-%     obj = RACP(debugflag,problemsolver,physname)
+%     obj = RACP(debugflag,model,simparams,physname)
 %       Constructs the RACP preconditioner with debugging control,
-%       a handle to the problemsolver (which must expose domain info),
+%       model and simulation parameters,
 %       and a string describing the physics (e.g., 'pressure',
 %       'displacements', 'displacements_contact').
 %
 %   Notes:
-%     - The class expects the problemsolver.domains to be available and
+%     - The class expects model.domains and model.interfaces to be available and
 %       that the provided physname matches supported physics types.
 %     - Inner AMG behavior and parameters are encapsulated in the aAMG
 %       instance created during construction.
@@ -38,8 +38,8 @@ classdef RACP < preconditioner
 
    properties (Access = private)
 
-      % Problemsolver params
-      problemsolver
+      % Model reference
+      model
 
       % RACP Gamma
       gamma = 1.0
@@ -54,7 +54,7 @@ classdef RACP < preconditioner
       A = Compute(obj,A,symMat,varargin)
 
       % Constructor Function
-      function obj = RACP(debugflag,problemsolver,physname)
+      function obj = RACP(debugflag,model,simparams,physname)
 
          % Call the constructor of the abstract class
          obj = obj@preconditioner();
@@ -62,28 +62,21 @@ classdef RACP < preconditioner
          % Set the debugflag
          obj.DEBUGflag = debugflag;
 
-         % Get the domains
-         obj.problemsolver = problemsolver;
+         % Store model handle
+         obj.model = model;
 
-         % Get the interfaces of the problem
-         interfacein = problemsolver.interfaces;
-
-         % Supported Single Physics
+         % Supported Single Physics (contact specialization resolved in setBlockScope)
          if(contains(physname,'pressure') || contains(physname,'u'))
             obj.phys = 0;
          elseif(contains(physname,'displacements')) 
             obj.phys = 1;
-            % Check if there is contact 
-            if any(cellfun(@(o) isa(o,'SolidMechanicsContact'),interfacein))
-               obj.phys = 1.1;
-            end
          else
             disp(physname);
             error('Non supported Physics for preconditioner');
          end
 
          % Create the inner AMG preconditioner
-         obj.innerPrec = aAMG(debugflag,problemsolver,physname);
+         obj.innerPrec = aAMG(debugflag,model,simparams,physname);
       end
 
       % Compute local Augmented matrix
@@ -95,6 +88,9 @@ classdef RACP < preconditioner
       % Set diagonal block scope and propagate variable blocks to inner preconditioner
       function setBlockScope(obj, sysInfo, blockIds)
          setBlockScope@preconditioner(obj, sysInfo, blockIds);
+         if obj.phys >= 1 && any([obj.blockInfo.solverType] == "SolidMechanicsContact")
+            obj.phys = 1.1;
+         end
          obj.innerPrec.setBlockScope(sysInfo, obj.precBlocks(obj.getKindBlocks("variable")));
       end
 

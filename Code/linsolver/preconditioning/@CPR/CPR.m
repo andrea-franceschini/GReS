@@ -34,8 +34,8 @@ classdef CPR < preconditioner
 
    properties (Access = private)
 
-      % Problemsolver reference
-      problemsolver
+      % Model reference
+      model
 
    end
 
@@ -45,22 +45,22 @@ classdef CPR < preconditioner
       A = Compute(obj,A,symMat,varargin)
 
       % Constructor
-      function obj = CPR(debugflag,problemsolver)
+      function obj = CPR(debugflag,model,simparams)
 
          % Call base class constructor
          obj = obj@preconditioner();
 
          obj.DEBUGflag = debugflag;
-         obj.problemsolver = problemsolver;
+         obj.model = model;
 
          % Read optional cprType override from linear solver params
-         lsp = problemsolver.simparams.linSolverParams;
+         lsp = simparams.linSolverParams;
          if isfield(lsp, 'cprType')
             obj.cprType = lsp.cprType;
          end
 
          % Create inner aAMG instance for pressure
-         obj.AMGP = aAMG(debugflag, problemsolver, "pressure");
+         obj.AMGP = aAMG(debugflag, model, simparams, "pressure");
 
          % Create inner aFSAI instance for smoothing
          obj.FSAI = aFSAI(debugflag);

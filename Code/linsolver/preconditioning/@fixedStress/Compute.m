@@ -20,8 +20,9 @@ function A = Compute(obj,A,symMat,varargin)
    if nargin >= 4 && ~isempty(varargin{1})
       TV0 = varargin{1};
    else
-      TV0 = obj.getBlockTestSpace(obj.problemsolver);
+      TV0 = obj.getBlockTestSpace(obj.model);
    end
+   dt = varargin{2};
 
    % Determine whether mechanics preconditioner can be recycled
    mechLin = obj.isMechLinear();
@@ -72,8 +73,6 @@ function A = Compute(obj,A,symMat,varargin)
       rhoW = tpSolver.props.wet.density(sp);
       rhoNW = tpSolver.props.nwet.density(sp);
 
-      dt = obj.problemsolver.dt;
-
       % Keep diagR sparse; do not convert to full to preserve matrix sparsity
       diagR = diag(RR);
       d11_fs = (1 / dt) * (sw .* rhoW) .* diagR;
@@ -92,7 +91,7 @@ function A = Compute(obj,A,symMat,varargin)
       obj.FlowPrec.Compute(S_ff, symMat, TV0_flow);
       tFlow = toc(tIn);
       
-      % Bind required blocks directly into Apply_L closure
+      % Bind required blocks directly into Apply_L
       obj.Apply_L = @(b) obj.ApplyLeftCPR(b, n1, Afu);
 
    elseif strcmpi(obj.flowPrecType,'AMG')
@@ -101,15 +100,10 @@ function A = Compute(obj,A,symMat,varargin)
       RR_total = [];
       for b = pBlk
          blk = obj.blockInfo(b);
-         if ~contains(string(blk.solverType), "MeshTyingTPFA")
-            solver_d = obj.domain(blk.domainId(1)).getPhysicsSolver("BiotFullyCoupled");
-            solver_d.computeRelaxationMatrix();
-            RR_d = (1 / obj.problemsolver.dt) * solver_d.R;
-            RR_total = blkdiag(RR_total, RR_d);
-         else
-            % MeshTyingTPFA interface pressure: zero relaxation matrix
-            RR_total = blkdiag(RR_total, sparse(blk.nDof, blk.nDof));
-         end
+         solver_d = obj.domain(blk.domainId(1)).getPhysicsSolver("BiotFullyCoupled");
+         solver_d.computeRelaxationMatrix();
+         RR_d = (1 / dt) * solver_d.R;
+         RR_total = blkdiag(RR_total, RR_d);
       end
       
       % Compute the approximated Schur complement
@@ -136,7 +130,7 @@ function A = Compute(obj,A,symMat,varargin)
          blk = obj.blockInfo(b);
          solver_d = obj.domain(blk.domainId(1)).getPhysicsSolver("BiotFullyCoupled");
          solver_d.computeRelaxationMatrix();
-         RR_d = (1 / obj.problemsolver.dt) * solver_d.R;
+         RR_d = (1 / dt) * solver_d.R;
 
          % Compute the approximated Schur complement
          App{b,b} = App{b,b} + obj.Ruiz.scaleSparseMat(RR_d, b);

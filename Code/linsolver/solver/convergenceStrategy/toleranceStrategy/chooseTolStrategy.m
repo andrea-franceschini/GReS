@@ -1,12 +1,12 @@
-function tolStrat = chooseTolStrategy(generalsolver)
+function tolStrat = chooseTolStrategy(simparams)
 % chooseTolStrategy - Instantiate the linear solver tolerance strategy.
 
-   lsp = generalsolver.simparams.linSolverParams;
+   lsp = simparams.linSolverParams;
 
    if isfield(lsp, 'useEW')
       val = lsp.useEW;
       if isnumeric(val) && isscalar(val) && val == 1
-         tolStrat = EisenstatWalker(generalsolver);
+         tolStrat = EisenstatWalker(simparams);
          return
       elseif ~(isnumeric(val) && isscalar(val) && val == 0)
          warning('chooseTolStrategy:InvalidInput', ...
@@ -14,5 +14,5 @@ function tolStrat = chooseTolStrategy(generalsolver)
       end
    end
 
-   tolStrat = fixedTol(generalsolver);
+   tolStrat = fixedTol(simparams);
 end

@@ -1,11 +1,11 @@
-function recycleStrat = choosePrecRecycle(generalsolver)
+function recycleStrat = choosePrecRecycle(simparams)
 % choosePrecRecycle - Instantiate the preconditioner recycling strategy.
 
-   lsp = generalsolver.simparams.linSolverParams;
+   lsp = simparams.linSolverParams;
 
    % Default to chronosRecycle when recycleStrategy is omitted
    if ~isfield(lsp, 'recycleStrategy')
-      recycleStrat = chronosRecycle(generalsolver);
+      recycleStrat = chronosRecycle(simparams);
       return
    end
 
@@ -19,9 +19,9 @@ function recycleStrat = choosePrecRecycle(generalsolver)
    stratName = lower(strtrim(string(val)));
    switch stratName
       case "chronos"
-         recycleStrat = chronosRecycle(generalsolver);
+         recycleStrat = chronosRecycle(simparams);
       case "hypredrive"
-         recycleStrat = hypredrive(generalsolver);
+         recycleStrat = hypredrive(simparams);
       otherwise
          error('choosePrecRecycle:UnknownStrategy', ...
             'Unknown recycleStrategy "%s". Expected "chronos" or "hypredrive".', stratName);

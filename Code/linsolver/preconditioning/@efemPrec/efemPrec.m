@@ -8,8 +8,8 @@ classdef efemPrec < preconditioner
       % A22 block Inverter
       FSAI = []
 
-      % Problemsolver params
-      problemsolver
+      % Model handle
+      model
 
       % Nonsymmetric matrix tolerance
       nsyTol
@@ -42,7 +42,7 @@ classdef efemPrec < preconditioner
       end
 
       % Constructor Function
-      function obj = efemPrec(debugflag,problemsolver,nsyTol)
+      function obj = efemPrec(debugflag,model,simparams,nsyTol)
 
          % Call the constructor of the abstract class
          obj = obj@preconditioner();
@@ -50,11 +50,11 @@ classdef efemPrec < preconditioner
          % Set the debugflag
          obj.DEBUGflag = debugflag;
 
-         % Get the domains
-         obj.problemsolver = problemsolver;
+         % Store model handle
+         obj.model = model;
 
          % Create the inner AMG preconditioner
-         obj.innerPrec = aAMG(debugflag,problemsolver,"displacements");
+         obj.innerPrec = aAMG(debugflag,model,simparams,"displacements");
 
          % Create the inner FSAI solver
          obj.FSAI = aFSAI(debugflag);

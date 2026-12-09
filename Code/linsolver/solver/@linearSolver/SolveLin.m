@@ -54,7 +54,7 @@ function [x,flag] = SolveLin(obj,A,b,time,nonlinIter)
    [A] = fixPattern(A);
    
    % Check if this step is linear to use maximum resolution needed
-   isLinear = getIsLinear(obj.generalsolver);
+   isLinear = getIsLinear(obj.model);
 
    % Save a backup for the inputs
    backupA = A;
@@ -67,7 +67,7 @@ function [x,flag] = SolveLin(obj,A,b,time,nonlinIter)
    [A, b] = obj.permuteBlocks(A, b);
    
    % Scale the system if required by the preconditioner (e.g. fixedStress rate scaling)
-   [A, b] = obj.Prec.scaleSystem(A, b);
+   [A, b] = obj.Prec.scaleSystem(A, b, obj.solutionScheme.dt);
 
    % Check the symmetry of the matrix
    [globalsymm,maxval,symMat] = checkSymmetry(A,obj.nsyTol);
@@ -115,7 +115,7 @@ function [x,flag] = SolveLin(obj,A,b,time,nonlinIter)
 
       time_start = tic;
       % Compute the preconditioner
-      A = obj.Prec.Compute(A,symMat);
+      A = obj.Prec.Compute(A, symMat, [], obj.solutionScheme.dt);
       T_setup_wall = toc(time_start);
       T_setup = T_setup_wall;
       T_setup_eff = obj.Prec.getRecomputeSetupTime(T_setup_wall);

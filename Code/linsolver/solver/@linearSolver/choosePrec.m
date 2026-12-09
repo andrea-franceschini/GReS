@@ -1,23 +1,23 @@
-function [Prec,ChronosFlag,scalingFlag] = choosePrec(obj,debugflag,generalsolver,physname)
+function [Prec,ChronosFlag,scalingFlag] = choosePrec(obj,debugflag,model,simparams,physname)
    
    % Initialize the Chronos and scaling flags
    ChronosFlag = false;
    scalingFlag = false;
 
    sys = obj.systemInfo;
-   multiDomFlag = (generalsolver.nDom > 1);
+   multiDomFlag = (numel(model.domains) > 1);
 
    % Check if the problem comes from multiphysics (max number of variables in any single domain > 1)
-   multiPhysFlag = (max(arrayfun(@(x) x.dofm.getNumberOfVariables(), generalsolver.domains)) > 1);
+   multiPhysFlag = (max(arrayfun(@(x) x.dofm.getNumberOfVariables(), model.domains)) > 1);
 
    % Check if multiphysics multidomain
    if multiPhysFlag && multiDomFlag
       scalingFlag = true;
       order = "racpFirst";
-      if isfield(generalsolver.simparams.linSolverParams, 'multiDomPrecOrder')
-         order = generalsolver.simparams.linSolverParams.multiDomPrecOrder;
+      if isfield(simparams.linSolverParams, 'multiDomPrecOrder')
+         order = simparams.linSolverParams.multiDomPrecOrder;
       end
-      Prec = resolvePreconditioner(obj, generalsolver, 1:sys.nBlocks, order);
+      Prec = resolvePreconditioner(obj, model, simparams, 1:sys.nBlocks, order);
       if ~isempty(Prec)
          ChronosFlag = true;
       else
@@ -34,10 +34,10 @@ function [Prec,ChronosFlag,scalingFlag] = choosePrec(obj,debugflag,generalsolver
    end
 
    % Check if it needs the growing preconditioner
-   solvers = [sys.varBlocks.solvers];
-   if contains(solvers,"Sedimentation")
+   solvers = [sys.varBlocks.solverType];
+   if any(contains(solvers,"Sedimentation"))
       if ~multiPhysFlag && ~multiDomFlag
-         Prec = growing(debugflag,generalsolver,physname);
+         Prec = growing(debugflag,model,simparams,physname);
          ChronosFlag = true;
          obj.useSAM = 'none';
          return;
@@ -51,11 +51,11 @@ function [Prec,ChronosFlag,scalingFlag] = choosePrec(obj,debugflag,generalsolver
    % Now choose the correct preconditioner for the correct case
    if(multiPhysFlag && ~multiDomFlag)
       scalingFlag = true;
-      [ChronosFlag,Prec] = chooseMultiPhys(obj,generalsolver,debugflag,physname);
+      [ChronosFlag,Prec] = chooseMultiPhys(obj,model,simparams,debugflag,physname);
    else
       % Keep only the unique one for the single physics
       physname = unique(physname);
 
-      [ChronosFlag,Prec] = chooseSinglePhys(obj,generalsolver,debugflag,physname);
+      [ChronosFlag,Prec] = chooseSinglePhys(obj,model,simparams,debugflag,physname);
    end
 end

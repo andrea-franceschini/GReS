@@ -2,18 +2,18 @@ classdef (Abstract) precRecycle < handle
    % Abstract base class for preconditioner and SAM recycling strategies.
 
    properties (SetAccess = protected, GetAccess = public)
-      % General solver handle
-      generalsolver
+      % Simulation parameters handle
+      simparams
    end
 
    methods
-      function obj = precRecycle(generalsolver)
-         % Store general solver handle for accessing simulation tolerances and settings
+      function obj = precRecycle(simparams)
+         % Store simulation parameters handle for accessing tolerances and settings
          arguments
-            generalsolver (1,1) {mustBeNonempty}
+            simparams (1,1) {mustBeNonempty}
          end
 
-         obj.generalsolver = generalsolver;
+         obj.simparams = simparams;
       end
 
       function printStats(~)

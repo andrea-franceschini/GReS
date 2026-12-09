@@ -1,14 +1,14 @@
-function [isLinear] = getIsLinear(generalsolver)
+function [isLinear] = getIsLinear(model)
 % GETISLINEAR Checks if all domain physics solvers and interfaces are linear
 
    % Initialize to false to return at the first nonlinear solver in any domain
    isLinear = false;
 
    % Loop over the different domains
-   for i = 1:generalsolver.nDom
+   for i = 1:numel(model.domains)
 
       % Get current domain handle
-      dom = generalsolver.domains(i);
+      dom = model.domains(i);
 
       % Loop over the various solvers of this domain
       solver = dom.solverNames;
@@ -26,10 +26,10 @@ function [isLinear] = getIsLinear(generalsolver)
    end
 
    % Loop over the different interfaces
-   for i = 1:generalsolver.nInterf
+   for i = 1:numel(model.interfaces)
 
       % Call isLinear on the current interface
-      lin = generalsolver.interfaces{i}.isLinear();
+      lin = model.interfaces(i).isLinear();
 
       % Early exit, if one interface is nonlinear
       % then all the system is nonlinear

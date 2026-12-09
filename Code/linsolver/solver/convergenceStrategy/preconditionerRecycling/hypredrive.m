@@ -59,11 +59,11 @@ classdef hypredrive < precRecycle
    end
 
    methods
-      function obj = hypredrive(generalsolver)
+      function obj = hypredrive(simparams)
          % Initialize hypredrive recycling strategy and parse optional hypredriveParity flag
-         obj@precRecycle(generalsolver);
+         obj@precRecycle(simparams);
 
-         lsp = generalsolver.simparams.linSolverParams;
+         lsp = simparams.linSolverParams;
          if isfield(lsp, 'hypredriveParity')
             obj.hypredriveParity = parseBooleanFlag(lsp.hypredriveParity, 'hypredriveParity');
          end

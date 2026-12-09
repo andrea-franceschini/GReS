@@ -6,7 +6,7 @@ function A = Compute(obj,A,symm,varargin)
    
    % Check inputs are correct 
    if nargin < 4 || isempty(varargin{1})
-      TV0 = obj.getBlockTestSpace(obj.generalsolver);
+      TV0 = obj.getBlockTestSpace(obj.model);
    else
       % Get the test space
       TV0 = varargin{1};

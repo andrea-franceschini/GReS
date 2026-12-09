@@ -3,13 +3,13 @@ classdef linearSolver < handle
    %                creation (ChronosLab), solving strategy and statistics.
    %
    % Usage:
-   %   obj = linearSolver(generalsolver, physname)
+   %   obj = linearSolver(solutionScheme, physname)
    %
    % Inputs:
-   %   generalsolver - struct or object containing simulation parameters and
-   %                   interfaces required to configure solver and preconditioner.
-   %   physname      - string with the physics name used to select appropriate
-   %                   preconditioner setup.
+   %   solutionScheme - SolutionScheme object (or struct) exposing model,
+   %                    simparams, dt, and iterConfig.
+   %   physname       - string with the physics name used to select appropriate
+   %                    preconditioner setup.
    %
    % Description:
    %   This class detects presence of the ChronosLab third-party library and,
@@ -20,13 +20,13 @@ classdef linearSolver < handle
    %   print a summary via printStats.
    %
    % Main methods:
-   %   linearSolver(generalsolver, physname) - constructor: checks Chronos,
+   %   linearSolver(solutionScheme, physname) - constructor: checks Chronos,
    %       sets up preconditioner and solver defaults.
    %   printStats(varargin) - print collected statistics; 'short' option prints
    %       only summary.
    %
    % Notes:
-   %   - If generalsolver.simparams.linSolverParams.useMatlab is set, constructor
+   %   - If solutionScheme.simparams.linSolverParams.useMatlab is set, constructor
    %     will exit early to allow MATLAB solvers only.
    % Brief property descriptions:
    % DEBUGflag       - boolean: enable debug logging and extra checks.
@@ -93,8 +93,7 @@ classdef linearSolver < handle
       % Preconditioner object
       Prec
 
-      % General solver
-      generalsolver
+      % Configuration iteration tracking for contact active-set changes
       iterConfigOld = 1
 
       % Statistics
@@ -132,6 +131,11 @@ classdef linearSolver < handle
    end
 
    properties (SetAccess = private, GetAccess = public)
+      % Solution scheme, model, and simulation parameters
+      solutionScheme
+      model
+      simparams
+
       % System block metadata from describeSystem
       systemInfo
 
@@ -147,22 +151,28 @@ classdef linearSolver < handle
    methods (Access = public)
 
       % Constructor Function
-      function obj = linearSolver(generalsolver,physname)
-         
+      function obj = linearSolver(solutionScheme, physname)
+
+         model = solutionScheme.model;
+         simparams = solutionScheme.simparams;
+         obj.solutionScheme = solutionScheme;
+         obj.model = model;
+         obj.simparams = simparams;
+
          % Inspect matrix structure
-         obj.systemInfo = linearSolver.describeSystem(generalsolver, obj.DEBUGflag);
+         obj.systemInfo = linearSolver.describeSystem(model, obj.DEBUGflag);
 
          % Check if Chronos is available
          ChronosDir = fullfile(gres_root,'ThirdPartyLibs','ChronosLab','sources');
 
          % Check if the user has set to use or not use or force use of
          % Chronos
-         if (ChronosUsage(obj,generalsolver) == false)
+         if (ChronosUsage(obj,simparams) == false)
             return;
          end
 
          % Set the print options for the linear solver
-         setPrintOptions(obj,generalsolver.simparams.linSolverParams);
+         setPrintOptions(obj,simparams.linSolverParams);
 
          % Check if ChronosLab folder is present
          if isfolder(ChronosDir)
@@ -176,10 +186,8 @@ classdef linearSolver < handle
                return;
             end
 
-            obj.generalsolver = generalsolver;
-
-            if isfield(generalsolver.simparams.linSolverParams, 'useSAM')
-               val = char(generalsolver.simparams.linSolverParams.useSAM);
+            if isfield(simparams.linSolverParams, 'useSAM')
+               val = char(simparams.linSolverParams.useSAM);
                if ~any(strcmpi(val, {'left', 'right', 'none'}))
                   error('linearSolver:InvalidUseSAM', ...
                      'Invalid useSAM option ''%s''. Expected ''left'', ''right'', or ''none''.', val);
@@ -188,7 +196,7 @@ classdef linearSolver < handle
             end
 
             % Create the preconditioner object, check if the physics is supported
-            [obj.Prec,obj.ChronosFlag, scalingFlag] = obj.choosePrec(obj.DEBUGflag,generalsolver,physname);
+            [obj.Prec,obj.ChronosFlag, scalingFlag] = obj.choosePrec(obj.DEBUGflag,model,simparams,physname);
 
             % Non supported physics for the preconditioner
             if ~obj.ChronosFlag
@@ -222,8 +230,8 @@ classdef linearSolver < handle
             obj.params.lastRelres = 1e10;
 
             % Choose the tolerance and preconditioner recycling strategies
-            obj.toleranceStrategy = chooseTolStrategy(generalsolver);
-            obj.recycleStrategy = choosePrecRecycle(generalsolver);
+            obj.toleranceStrategy = chooseTolStrategy(simparams);
+            obj.recycleStrategy = choosePrecRecycle(simparams);
 
             % Get default values
             chronos_xml_default = fullfile(gres_root,'Code','linsolver','XML_setup','chronos_xml_setup.xml');
@@ -248,8 +256,8 @@ classdef linearSolver < handle
             obj.Ruiz.scalingFlag = scalingFlag;
 
             % Parse scaling options if provided
-            if isfield(generalsolver.simparams.linSolverParams, 'scalingFlag')
-               obj.Ruiz.scalingFlag = generalsolver.simparams.linSolverParams.scalingFlag;
+            if isfield(simparams.linSolverParams, 'scalingFlag')
+               obj.Ruiz.scalingFlag = simparams.linSolverParams.scalingFlag;
             end
          end
       end
@@ -291,8 +299,8 @@ classdef linearSolver < handle
    end
 
    methods (Static)
-      % Inspect system matrix structure from generalsolver
-      info = describeSystem(generalsolver, verbose);
+      % Inspect system matrix structure from model
+      info = describeSystem(model, verbose);
 
       % Apply block permutation to systemInfo
       function info = applyPermutation(info, pBlk)
@@ -328,7 +336,7 @@ classdef linearSolver < handle
 
       % Function to get if Chronos is to be used and if so instantiate the
       % preconditioner
-      [Prec,ChronosFlag,scalingFlag] = choosePrec(obj,debugflag,problemsolver,physname);
+      [Prec,ChronosFlag,scalingFlag] = choosePrec(obj,debugflag,model,simparams,physname);
 
       % Function to set the print settings of the linear solver
       function setPrintOptions(obj,parm)
@@ -345,7 +353,7 @@ classdef linearSolver < handle
          end
       end
 
-      function useChronos = ChronosUsage(linsolver,generalsolver)
+      function useChronos = ChronosUsage(linsolver,simparams)
          % Get the global variable
          use_Chronos = getappdata(0,'use_Chronos');
          
@@ -361,7 +369,7 @@ classdef linearSolver < handle
             useChronos = true;
          end
 
-         parm = generalsolver.simparams.linSolverParams;
+         parm = simparams.linSolverParams;
          % Possible the user wants to use matlab even if the size is sufficient
          if isfield(parm, 'useMatlab')
             if parm.useMatlab == 1

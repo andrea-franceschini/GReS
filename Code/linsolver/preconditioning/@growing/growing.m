@@ -10,14 +10,14 @@ classdef growing < preconditioner
 %     - Holds an inner AMG preconditioner (AMG) 
 %
 %   Usage:
-%     obj = growing(debugflag,problemsolver,physname)
+%     obj = growing(debugflag,model,simparams,physname)
 %       Constructs the growing preconditioner with debugging control,
-%       a handle to the problemsolver (which must expose domain info),
+%       model and simulation parameters,
 %       and a string describing the physics (e.g., 'pressure',
 %       'displacements', 'displacements_contact').
 %
 %   Notes:
-%     - The class expects the problemsolver.domains to be available and
+%     - The class expects model.domains to be available and
 %       that the provided physname matches supported physics types.
 %     - Inner AMG behavior and parameters are encapsulated in the aAMG
 %       instance created during construction.
@@ -94,7 +94,7 @@ classdef growing < preconditioner
       end
 
       % Constructor Function
-      function obj = growing(debugflag,problemsolver,physname)
+      function obj = growing(debugflag,model,simparams,physname)
 
          % Call the constructor of the abstract class
          obj = obj@preconditioner();
@@ -102,11 +102,11 @@ classdef growing < preconditioner
          % Set the debugflag
          obj.DEBUGflag = debugflag;
 
-         if problemsolver.nInterf ~= 0
+         if numel(model.interfaces) ~= 0
             error("Growing preconditioner does not support interfaces")
          end
          
-         if problemsolver.nDom ~= 1
+         if numel(model.domains) ~= 1
             error("Growing preconditioner does not support multiple domains")
          end
 
@@ -119,7 +119,7 @@ classdef growing < preconditioner
          end
 
          % Create the inner AMG preconditioner
-         obj.AMG = aAMG(debugflag,problemsolver,physname);
+         obj.AMG = aAMG(debugflag,model,simparams,physname);
       end
 
       % Build timing tree including inner AMG

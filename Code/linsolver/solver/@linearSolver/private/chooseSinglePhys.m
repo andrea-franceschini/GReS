@@ -1,6 +1,6 @@
-function [ChronosFlag,Prec] = chooseSinglePhys(obj,generalsolver,debugflag,physname,activeBlocks)
+function [ChronosFlag,Prec] = chooseSinglePhys(obj,model,simparams,debugflag,physname,activeBlocks)
 
-   if nargin < 5 || isempty(activeBlocks)
+   if nargin < 6 || isempty(activeBlocks)
       scopedBlocks = obj.systemInfo.blocks;
    else
       scopedBlocks = obj.systemInfo.blocks(activeBlocks);
@@ -14,10 +14,10 @@ function [ChronosFlag,Prec] = chooseSinglePhys(obj,generalsolver,debugflag,physn
       
       interfScoped = scopedBlocks([scopedBlocks.kind] == "interface");
       if isempty(interfScoped)
-         Prec = aAMG(debugflag,generalsolver,physname);
+         Prec = aAMG(debugflag,model,simparams,physname);
       else
          % Saddle-point interfaces present, RACP is needed
-         Prec = RACP(debugflag,generalsolver,physname);
+         Prec = RACP(debugflag,model,simparams,physname);
       end
 
       ChronosFlag = true;

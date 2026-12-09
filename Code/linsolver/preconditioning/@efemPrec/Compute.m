@@ -17,7 +17,7 @@ function [A] = Compute(obj,A,symMat,varargin)
    if nargin >= 4 && ~isempty(varargin{1})
       TV0 = varargin{1};
    else
-      TV0 = obj.getBlockTestSpace(obj.problemsolver);
+      TV0 = obj.getBlockTestSpace(obj.model);
    end
 
    % Compute and apply Ruiz diagonal scaling if requested

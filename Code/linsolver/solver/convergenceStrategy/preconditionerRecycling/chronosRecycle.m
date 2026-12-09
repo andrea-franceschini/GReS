@@ -24,16 +24,16 @@ classdef chronosRecycle < precRecycle
    end
 
    methods
-      function obj = chronosRecycle(generalsolver)
+      function obj = chronosRecycle(simparams)
          % Initialize tolerance-normalized Chronos recycling strategy
-         obj@precRecycle(generalsolver);
+         obj@precRecycle(simparams);
       end
 
       function recomputePrec(obj, linsolver, Tend)
          % Track tolerance-normalized excess solve time and trigger rebuild when Delta_T > alpha * tSetup
          iter = linsolver.params.iter;
          D = obj.computeResidualReduction(linsolver.params.lastRelres);
-         Dref = obj.computeRefReduction(obj.generalsolver.simparams.relTol);
+         Dref = obj.computeRefReduction(obj.simparams.relTol);
 
          % Non-positive alpha disables recycling and forces rebuild every solve
          if linsolver.alpha <= 0.
@@ -103,7 +103,7 @@ classdef chronosRecycle < precRecycle
             if ~isempty(sam.N)
                iter = linsolver.params.iter;
                D = obj.computeResidualReduction(linsolver.params.lastRelres);
-               Dref = obj.computeRefReduction(obj.generalsolver.simparams.relTol);
+               Dref = obj.computeRefReduction(obj.simparams.relTol);
 
                if sam.requestComp
                   % Reset SAM counters and anchor T0SAM if representative

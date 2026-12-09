@@ -27,8 +27,8 @@ classdef aAMG < preconditioner
       % Max Threads
       maxThreads
 
-      % Generalsolver
-      generalsolver
+      % Model handle
+      model
 
       % AMG info
       AMG_info
@@ -60,7 +60,7 @@ classdef aAMG < preconditioner
       A = Compute(obj,A,sym,varargin)
 
       % Constructor Function
-      function obj = aAMG(debugflag,generalsolver,physname)
+      function obj = aAMG(debugflag,model,simparams,physname)
 
          % Call the constructor of the abstract class
          obj = obj@preconditioner();
@@ -68,8 +68,8 @@ classdef aAMG < preconditioner
          % Set the debugflag
          obj.DEBUGflag = debugflag;
 
-         % Get General Solver
-         obj.generalsolver = generalsolver;
+         % Store model handle
+         obj.model = model;
 
          % Get default values
          if(contains(physname,'pressure') || contains(physname,'u'))
@@ -101,7 +101,7 @@ classdef aAMG < preconditioner
 
          % Get user prescribed values
          obj.params.smoother.nthread = min(obj.params.smoother.nthread,obj.maxThreads);
-         obj.params = obj.getUserInput(obj.params,generalsolver.simparams.linSolverParams);
+         obj.params = obj.getUserInput(obj.params,simparams.linSolverParams);
 
          % Create inner SAM instance (activated by linearSolver when used)
          obj.SAM = SAM('none');

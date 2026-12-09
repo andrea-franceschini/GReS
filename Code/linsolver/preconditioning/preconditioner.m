@@ -98,7 +98,7 @@ classdef (Abstract) preconditioner < handle
       end
 
       % Scale the system matrix and RHS before linear solve (default: do nothing)
-      function [A, b] = scaleSystem(obj, A, b)
+      function [A, b] = scaleSystem(obj, A, b, varargin)
 
       end
 
@@ -178,15 +178,15 @@ classdef (Abstract) preconditioner < handle
       end
 
       % Retrieve or compute cached unscaled test space struct array
-      function TV0 = getBlockTestSpace(obj, generalsolver)
+      function TV0 = getBlockTestSpace(obj, model)
          if isempty(obj.testSpace)
-            obj.testSpace = obj.buildTestSpace(generalsolver);
+            obj.testSpace = obj.buildTestSpace(model);
          end
          TV0 = obj.testSpace;
       end
 
       % Build test space struct array for owned diagonal blocks
-      function TV0 = buildTestSpace(obj, generalsolver)
+      function TV0 = buildTestSpace(obj, model)
          nBlk = numel(obj.blockInfo);
          TV0 = struct('TV', cell(1, nBlk), ...
                       'varName', cell(1, nBlk), ...
@@ -204,7 +204,7 @@ classdef (Abstract) preconditioner < handle
                TV0(b).TV = [];
             % Displacements, create rigid body modes
             elseif blk.varName == "displacements"
-               TV0(b).TV = mk_rbm_3d(generalsolver.domains(blk.domainId(1)).grid.coordinates);
+               TV0(b).TV = mk_rbm_3d(model.domains(blk.domainId(1)).grid.coordinates);
             % Fluxes, vector of ones is sufficient (will then improve as
             % default)
             else

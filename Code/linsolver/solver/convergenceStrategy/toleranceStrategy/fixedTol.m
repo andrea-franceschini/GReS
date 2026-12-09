@@ -8,22 +8,23 @@ classdef fixedTol < tolStrategy
    end
 
    methods
-      function obj = fixedTol(generalsolver)
+      function obj = fixedTol(simparams)
          % Initialize base state and override nonLinTol from linSolverParams.tol if given
-         obj@tolStrategy(generalsolver);
+         obj@tolStrategy(simparams);
 
-         if isfield(generalsolver.simparams.linSolverParams, 'tol')
-            obj.nonLinTol = generalsolver.simparams.linSolverParams.tol;
+         if isfield(simparams.linSolverParams, 'tol')
+            obj.nonLinTol = simparams.linSolverParams.tol;
          end
       end
 
-      function computeTol(obj, b, islinear, ~, Ruiz, backupb)
+      function computeTol(obj, b, islinear, nonlinIter, Ruiz, backupb)
          % Use Ruiz-adjusted linearTol on linear steps; apply alphaSafe relaxation on nonlinear steps
          if islinear
             % Solve to nonlinear relTol with Ruiz scaling protection
             obj.applyLinearRuizTol(obj.linearTol, b, Ruiz, backupb);
          else
             physNorm = obj.getPhysNorm(backupb);
+            obj.updateRhsNormIt0(nonlinIter, physNorm);
             tauNL = obj.getTauNL();
             tolFromAbs = (obj.alphaSafe * tauNL) / max(physNorm, eps);
 

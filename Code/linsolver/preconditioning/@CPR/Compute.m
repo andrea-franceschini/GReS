@@ -1,4 +1,4 @@
-function A = Compute(obj,A,symMat,varargin)
+function A = Compute(obj,A,~,varargin)
    
    if ~iscell(A)
       error("Parent preconditioner not configured to run with multiphys multidomain");
@@ -14,7 +14,7 @@ function A = Compute(obj,A,symMat,varargin)
    if nargin >= 4 && ~isempty(varargin{1})
       TV0 = varargin{1};
    else
-      TV0 = obj.getBlockTestSpace(obj.problemsolver);
+      TV0 = obj.getBlockTestSpace(obj.model);
    end
    
    % Compute and apply Ruiz diagonal scaling if requested

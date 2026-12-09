@@ -72,7 +72,7 @@ function [A11_aug,inv_D22,A12,A21] = cpt_localAug(obj,A,symm)
             m_a(cols) = pages(:);
          else
             eigs_g = reshape(pageeig(pages), p, ncols);
-            m_a(cols) = max(real(eigs_g, [], 1))';
+            m_a(cols) = max(real(eigs_g), [], 1)';
          end
       end
    end

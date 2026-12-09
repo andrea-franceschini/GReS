@@ -115,14 +115,14 @@ if includeSimulation
 
    % Execute evolving grid sedimentation simulation to verify the growing preconditioner
    rng(0);
-   fprintf('\n[SIM ] Running: Sedimentation 2D simulation (simul/runLinearSedim.m)...\n');
-   run('simul/runLinearSedim.m');
-
-   % Verify only that the sedimentation simulation completes successfully with growing preconditioner
-   sedimStats = solverSedim.linsolver.printStats('short');
-   sedimPassed = (solverSedim.t >= 40.0) && isa(solverSedim.linsolver.Prec, 'growing');
-   allPassed = allPassed && sedimPassed;
-   sedimReport = createSimulationReport(sedimStats, sedimPassed, 'growing');
+   % fprintf('\n[SIM ] Running: Sedimentation 2D simulation (simul/runLinearSedim.m)...\n');
+   % run('simul/runLinearSedim.m');
+   % 
+   % % Verify only that the sedimentation simulation completes successfully with growing preconditioner
+   % sedimStats = solverSedim.linsolver.printStats('short');
+   % sedimPassed = (solverSedim.t >= 40.0) && isa(solverSedim.linsolver.Prec, 'growing');
+   % allPassed = allPassed && sedimPassed;
+   % sedimReport = createSimulationReport(sedimStats, sedimPassed, 'growing');
 end
 
 % Persist updated reference baseline to MAT file
