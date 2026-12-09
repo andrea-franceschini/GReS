@@ -22,7 +22,6 @@ function A = Compute(obj,A,symMat,varargin)
    else
       TV0 = obj.getBlockTestSpace(obj.model);
    end
-   dt = varargin{2};
 
    % Determine whether mechanics preconditioner can be recycled
    mechLin = obj.isMechLinear();
@@ -51,6 +50,7 @@ function A = Compute(obj,A,symMat,varargin)
 
    % Time the flow part in case the mechanics is reused
    t_flow_start = tic;
+   dt = obj.solutionScheme.dt;
 
    if strcmpi(obj.flowPrecType,'CPR')
       % Coupled mechanics and two-phase flow (3x3 block system as in White et al. 2019)

@@ -54,7 +54,7 @@ function prec = resolvePreconditioner(obj, model, simparams, activeBlocks, order
          return;
       end
 
-      prec = fixedStress(debugflag, model, simparams);
+      prec = fixedStress(debugflag, model, simparams, obj.solutionScheme);
       prec.setSubPrecs("mechanics", mechPrec, "flow", flowPrec);
       return;
    end

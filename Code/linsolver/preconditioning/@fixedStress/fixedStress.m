@@ -22,6 +22,9 @@ classdef fixedStress < preconditioner
       % Model handle
       model
 
+      % Solution scheme handle (used to read current time step dt)
+      solutionScheme
+
       % Discretizer
       domain
 
@@ -42,7 +45,7 @@ classdef fixedStress < preconditioner
       end
 
       % Constructor Function
-      function obj = fixedStress(debugflag,model,simparams)
+      function obj = fixedStress(debugflag,model,simparams,varargin)
 
          % Call the constructor of the abstract class
          obj = obj@preconditioner();
@@ -50,9 +53,10 @@ classdef fixedStress < preconditioner
          % Set the debugflag
          obj.DEBUGflag = debugflag;
 
-         % Store model and domains
+         % Store model, domains, and solution scheme
          obj.model = model;
          obj.domain = model.domains;
+         obj.solutionScheme = varargin{1};
 
          % Check if two-phase flow is present
          hasSat = false;
@@ -146,7 +150,8 @@ classdef fixedStress < preconditioner
       end
 
       % Scale the system matrix and RHS to rate form
-      function [A, b] = scaleSystem(obj, A, b, dt)
+      function [A, b] = scaleSystem(obj, A, b)
+         dt = obj.solutionScheme.dt;
          flowRows = obj.getVarBlocks(["pressure", "saturation"]);
 
          % Scale flow rows of matrix A by 1/dt

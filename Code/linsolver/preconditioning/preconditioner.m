@@ -98,7 +98,7 @@ classdef (Abstract) preconditioner < handle
       end
 
       % Scale the system matrix and RHS before linear solve (default: do nothing)
-      function [A, b] = scaleSystem(obj, A, b, varargin)
+      function [A, b] = scaleSystem(obj, A, b)
 
       end
 

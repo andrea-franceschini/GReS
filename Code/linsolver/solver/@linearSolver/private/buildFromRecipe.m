@@ -21,7 +21,7 @@ function prec = buildFromRecipe(obj, recipe, model, simparams)
          phys = getFieldOr(recipe, 'physics', "displacements");
          prec = RACP(debugflag, model, simparams, phys);
       case "fixedStress"
-         prec = fixedStress(debugflag, model, simparams);
+         prec = fixedStress(debugflag, model, simparams, obj.solutionScheme);
       case "CPR"
          prec = CPR(debugflag, model, simparams);
       case "efemPrec"

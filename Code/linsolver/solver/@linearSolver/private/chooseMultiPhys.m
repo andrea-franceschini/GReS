@@ -4,7 +4,7 @@ function [ChronosFlag,Prec] = chooseMultiPhys(obj,model,simparams,debugflag,phys
 
    % Exactly 2 physics: ('displacements' AND 'pressure')
    if numel(uPhys) == 2 && all(ismember(["displacements", "pressure"], uPhys))
-       Prec = fixedStress(debugflag, model, simparams);
+       Prec = fixedStress(debugflag, model, simparams, obj.solutionScheme);
        ChronosFlag = true;
 
    % Exactly 2 physics: ('pressure' AND 'saturation')
@@ -19,7 +19,7 @@ function [ChronosFlag,Prec] = chooseMultiPhys(obj,model,simparams,debugflag,phys
 
    % Exactly 3 physics: ('displacements' AND 'pressure' AND 'saturation') -> White et al. (2019)
    elseif numel(uPhys) == 3 && all(ismember(["displacements", "pressure", "saturation"], uPhys))
-       Prec = fixedStress(debugflag, model, simparams);
+       Prec = fixedStress(debugflag, model, simparams, obj.solutionScheme);
        ChronosFlag = true;
 
    % Any unsupported physics or combination
