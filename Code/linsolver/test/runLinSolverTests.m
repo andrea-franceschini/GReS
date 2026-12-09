@@ -19,9 +19,6 @@ testDir = fileparts(mfilename('fullpath'));
 cd(testDir);
 cleanUpObj = onCleanup(@() cd(origDir));
 
-% Set for reproducibility
-rng(0);
-
 refFile = fullfile(testDir, 'matrices', 'linsolver_test_reference.mat');
 
 % Test case definitions covering single-phase flow, mechanics, coupled Biot,
@@ -32,13 +29,15 @@ testCases = {
    struct('file', 'matrices/richards_column.mat',    'rhsFlag', 0, 'desc', 'Richards Equation (column)');
    struct('file', 'matrices/biotFEM_treporti.mat',   'rhsFlag', 0, 'desc', 'Coupled Biot FEM (surface load)');
    struct('file', 'matrices/stickslipEFEM.mat',      'rhsFlag', 0, 'desc', 'Embedded Fracture (EFEM)');
-   struct('file', 'matrices/twoPhase_SPE.mat',        'rhsFlag', 0, 'desc', 'Two-Phase Flow (SPE)');
-   struct('file', 'matrices/mpPoro_staircase.mat',    'rhsFlag', 0, 'desc', 'Multiphase Poromechanics (3-field)');
+   struct('file', 'matrices/twoPhase_SPE.mat',       'rhsFlag', 0, 'desc', 'Two-Phase Flow (SPE)');
+   struct('file', 'matrices/mpPoro_staircase.mat',   'rhsFlag', 0, 'desc', 'Multiphase Poromechanics (3-field)');
+   struct('file', 'matrices/StickSlipRACPnsy.mat',   'rhsFlag', 0, 'desc', 'Contact Mechanics (RACP, NSY)');
+   struct('file', 'matrices/StickSlipRACPsym.mat',   'rhsFlag', 0, 'desc', 'Contact Mechanics (RACP, SYM)');
    struct('file', 'matrices/spflow_fluxBarrier.mat', 'rhsFlag', 1, 'desc', 'Flow with b = ones(n, 1)');
    struct('file', 'matrices/spflow_fluxBarrier.mat', 'rhsFlag', 2, 'desc', 'Flow with b = rand(n, 1) [seeded]');
    struct('file', 'matrices/mech_treporti.mat',      'rhsFlag', 3, 'desc', 'Mechanics with manufactured A*ones');
    struct('file', 'matrices/biotFEM_treporti.mat',   'rhsFlag', 3, 'desc', 'Biot with manufactured A*ones');
-   struct('file', 'matrices/twoPhase_SPE.mat',        'rhsFlag', 1, 'desc', 'Two-Phase Flow with b = ones')
+   struct('file', 'matrices/twoPhase_SPE.mat',       'rhsFlag', 1, 'desc', 'Two-Phase Flow with b = ones')
    };
 
 nTests = numel(testCases);
@@ -70,10 +69,8 @@ for k = 1:nTests
    tc = testCases{k};
    fprintf('[%2d/%2d] Running: %-32s (rhsFlag=%d)... ', k, nTests, tc.file, tc.rhsFlag);
 
-   % Seed random number generator to ensure reproducible RHS vectors for random test cases
-   if tc.rhsFlag == 2
-      rng(0);
-   end
+   % Seed random number generator before each test to isolate RNG state across tests
+   rng(0);
 
    % Solve test case via solveSingle
    [x, stats, flag, relres, iter, resvec] = linearSolver.solveSingle(tc.file, 'rhsFlag', tc.rhsFlag, 'verb', false);
@@ -104,16 +101,20 @@ end
 simReport = [];
 sedimReport = [];
 if includeSimulation
+   rng(0);
    fprintf('\n[SIM ] Running: Stick-Slip contact simulation (simul/runStickSlipOpen.m)...\n');
    run('simul/runStickSlipOpen.m');
 
    % Extract simulation linear solver performance metrics via printStats
    simStats = solver.linsolver.printStats('short');
-   simPassed = (solver.t >= 8.0) && isa(solver.linsolver.Prec, 'RACP') && isa(solver.linsolver.convStrat, 'EisenstatWalker');
+   simPassed = (solver.t >= 8.0) && isa(solver.linsolver.Prec, 'RACP') && ...
+      isa(solver.linsolver.toleranceStrategy, 'EisenstatWalker') && ...
+      isa(solver.linsolver.recycleStrategy, 'chronosRecycle');
    allPassed = allPassed && simPassed;
    simReport = createSimulationReport(simStats, simPassed, 'RACP');
 
    % Execute evolving grid sedimentation simulation to verify the growing preconditioner
+   rng(0);
    fprintf('\n[SIM ] Running: Sedimentation 2D simulation (simul/runLinearSedim.m)...\n');
    run('simul/runLinearSedim.m');
 

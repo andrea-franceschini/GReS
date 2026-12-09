@@ -32,7 +32,8 @@ classdef linearSolver < handle
    % DEBUGflag       - boolean: enable debug logging and extra checks.
    % matlabMaxSize   - numeric: maximum matrix size for which MATLAB fallback is enforced.
    % nsyTol          - numeric: tolerance used to detect near-symmetric matrices.
-   % convStrat       - object: convergence strategy handler (convStrat class instance).
+   % toleranceStrategy - object: tolerance selection strategy (tolStrategy class instance).
+   % recycleStrategy   - object: preconditioner/SAM recycling strategy (precRecycle class instance).
    % ChronosFlag     - boolean: true if Chronos_Lab preconditioner support is available.
    % requestPrecComp - boolean: flag requesting that the preconditioner be (re)computed.
    % alpha           - numeric: scaling parameter used during recomputation of the preconditioner.
@@ -54,12 +55,16 @@ classdef linearSolver < handle
    % precCompLin     - vector: flags indicating whether prec was computed for each solve.
    % newtonLin       - vector: Newton iteration indices associated with each linear solve.
    % timeLin         - vector: physical times corresponding to each linear solve.
+   % tolReqLin       - vector: requested linear solver tolerance per solve.
+   % scaledTolLin    - vector: scaled tolerance per solve when Ruiz scaling is active.
+   % tolReachLin     - vector: achieved relative residual per solve.
+   % precEffLin      - vector: effective preconditioner setup time used for degradation strategy.
    % Delta_T         - vector: time step sizes used when recording solves.
    % useSAM          - boolean: whether SAM monitoring/analysis is enabled.
    % SAM             - object: SAM instance.
    % params          - struct: runtime parameters for the solver (tolerances, maxit, restart, etc.)
 
-   properties (SetAccess = ?convStrat, GetAccess = public)
+   properties (SetAccess = ?precRecycle, GetAccess = public)
 
       % Flag for debug
       DEBUGflag = false
@@ -68,8 +73,9 @@ classdef linearSolver < handle
       % Utils flags
       nsyTol = 100*eps
 
-      % Convergence strategy handler
-      convStrat
+      % Tolerance and preconditioner recycling strategy handlers
+      toleranceStrategy
+      recycleStrategy
 
       % Flag for Chronos existence
       ChronosFlag = false
@@ -109,10 +115,12 @@ classdef linearSolver < handle
       Delta_T = []
       tolReqLin = []
       scaledTolLin = []
+      tolReachLin = []
+      precEffLin = []
       systemSize = 0
 
       % SAM object
-      useSAM = false
+      useSAM = 'none'
       SAM = []
 
       % Params struct
@@ -121,6 +129,14 @@ classdef linearSolver < handle
       % .mat export settings for SolveSingle
       saveMatType = 'none'
       saveMatSolves = []
+   end
+
+   properties (SetAccess = private, GetAccess = public)
+      % System block metadata from describeSystem
+      systemInfo
+
+      % True when SAM is owned by an inner preconditioner (e.g. aAMG inside RACP)
+      hasInnerSAM = false
    end
 
    properties (Access = public)
@@ -132,6 +148,9 @@ classdef linearSolver < handle
 
       % Constructor Function
       function obj = linearSolver(generalsolver,physname)
+         
+         % Inspect matrix structure
+         obj.systemInfo = linearSolver.describeSystem(generalsolver, obj.DEBUGflag);
 
          % Check if Chronos is available
          ChronosDir = fullfile(gres_root,'ThirdPartyLibs','ChronosLab','sources');
@@ -159,27 +178,52 @@ classdef linearSolver < handle
 
             obj.generalsolver = generalsolver;
 
+            if isfield(generalsolver.simparams.linSolverParams, 'useSAM')
+               val = char(generalsolver.simparams.linSolverParams.useSAM);
+               if ~any(strcmpi(val, {'left', 'right', 'none'}))
+                  error('linearSolver:InvalidUseSAM', ...
+                     'Invalid useSAM option ''%s''. Expected ''left'', ''right'', or ''none''.', val);
+               end
+               obj.useSAM = lower(val);
+            end
+
             % Create the preconditioner object, check if the physics is supported
             [obj.Prec,obj.ChronosFlag, scalingFlag] = obj.choosePrec(obj.DEBUGflag,generalsolver,physname);
 
-            % Create SAM object, deals with everything inside if not asked
-            % to be used
-            obj.SAM = SAM(obj.useSAM);
-
             % Non supported physics for the preconditioner
             if ~obj.ChronosFlag
+               obj.SAM = SAM('none');
                return;
             end
 
             % Chronos exists
             addpath(genpath(ChronosDir));
 
+            % Bind inner SAM if supported by the preconditioner tree; otherwise use outer SAM
+            innerSAM = obj.Prec.getSAM();
+            if ~isempty(innerSAM)
+               innerSAM.setUseSAM(obj.useSAM);
+               obj.SAM = innerSAM;
+               obj.hasInnerSAM = true;
+            else
+               obj.SAM = SAM(obj.useSAM);
+               obj.hasInnerSAM = false;
+            end
+
+            % Adaptively determine block permutation from the resolved preconditioner hierarchy
+            pBlk = obj.Prec.getBlockOrdering(obj.systemInfo.rawBlocks, 1:obj.systemInfo.nBlocks);
+            obj.systemInfo = linearSolver.applyPermutation(obj.systemInfo, pBlk);
+
+            % Set diagonal block scope on top-level preconditioner
+            obj.Prec.setBlockScope(obj.systemInfo, 1:obj.systemInfo.nBlocks);
+
             % First time solving request preconditioner computation
             obj.params.iter = -1;
             obj.params.lastRelres = 1e10;
 
-            % Choose the relative tolerance strategy
-            obj.convStrat = chooseConvStrat(generalsolver);
+            % Choose the tolerance and preconditioner recycling strategies
+            obj.toleranceStrategy = chooseTolStrategy(generalsolver);
+            obj.recycleStrategy = choosePrecRecycle(generalsolver);
 
             % Get default values
             chronos_xml_default = fullfile(gres_root,'Code','linsolver','XML_setup','chronos_xml_setup.xml');
@@ -219,14 +263,63 @@ classdef linearSolver < handle
       % Function to get the total time taken by the linear solver for
       % preconditioner computation and solve step
       function tot = getTotalTime(obj)
-         if ~obj.useSAM || ~obj.ChronosFlag
-            obj.SAM.CompLin = zeros(size(obj.precCompLin));
+         samTime = 0;
+         if ~isempty(obj.SAM)
+            samTime = sum(obj.SAM.CompLin);
          end
-         tot = obj.aTimeComp+obj.aTimeSolve+sum(obj.SAM.CompLin);
+         tot = obj.aTimeComp + obj.aTimeSolve + samTime;
+      end
+
+      % Permute cell array blocks of matrix A and RHS b to the specified
+      % ordering
+      function [A, b] = permuteBlocks(obj, A, b)
+         if obj.systemInfo.isPermuted
+            p = obj.systemInfo.pBlk;
+            A = A(p, p);
+            b = b(p);
+         end
+      end
+
+      % Permute solution vector x back to raw discretizer order
+      function x = permuteBackBlocks(obj, x)
+         if obj.systemInfo.isPermuted
+            xOrig = zeros(size(x), 'like', x);
+            xOrig(obj.systemInfo.pDofs) = x;
+            x = xOrig;
+         end
       end
    end
 
    methods (Static)
+      % Inspect system matrix structure from generalsolver
+      info = describeSystem(generalsolver, verbose);
+
+      % Apply block permutation to systemInfo
+      function info = applyPermutation(info, pBlk)
+         pBlk = reshape(pBlk, 1, []);
+         nTotalBlocks = info.nBlocks;
+         info.pBlk = pBlk;
+         
+         % Check if the blocks are to be permuted
+         info.isPermuted = ~isequal(pBlk, 1:nTotalBlocks);
+
+         % Get the degrees of freedom for each block
+         dofOffsets = [0, cumsum([info.rawBlocks.nDof])];
+         rawDofs = cell(nTotalBlocks, 1);
+         for b = 1:nTotalBlocks
+            rawDofs{b} = ((dofOffsets(b)+1):dofOffsets(b+1))';
+         end
+
+         % Actually permute the blocks and the degrees of freedom
+         permutedBlocks = info.rawBlocks(pBlk);
+         for b = 1:nTotalBlocks
+            permutedBlocks(b).blockIdx = b;
+         end
+         info.blocks = permutedBlocks;
+         permDofs = rawDofs(pBlk);
+         info.pDofs = vertcat(permDofs{:});
+      end
+
       % Standalone solver for saved linear systems (.mat files)
       [x, stats, flag, relres, iter, resvec] = solveSingle(matFile, varargin);
    end
@@ -236,10 +329,6 @@ classdef linearSolver < handle
       % Function to get if Chronos is to be used and if so instantiate the
       % preconditioner
       [Prec,ChronosFlag,scalingFlag] = choosePrec(obj,debugflag,problemsolver,physname);
-
-      % Specific functions to be used inside choosePrec
-      [ChronosFlag,Prec] = chooseSinglePhys(obj,generalsolver,debugflag,physname);
-      [ChronosFlag,Prec] = chooseMultiPhys(obj,generalsolver,debugflag,physname);
 
       % Function to set the print settings of the linear solver
       function setPrintOptions(obj,parm)
