@@ -36,6 +36,18 @@ localIds = vertcat(halfLocal{:});
 [faceNodes,~,faceId] = unique(conn,'rows');
 nFaces = size(faceNodes,1);
 counts = accumarray(faceId,1,[nFaces,1]);
+if grid.nDim == 2 && isfield(grid.cells,'faceId') && any(counts > 2)
+  % A cut volume can expose several boundary sheets meeting at one edge.
+  % Give each sheet a boundary edge at the junction so mortar stabilization
+  % does not couple cells across an ambiguous adjacency.
+  junctionRows = find(counts(faceId) > 2);
+  [~,firstOccurrence] = unique(faceId(junctionRows),'stable');
+  junctionRows(firstOccurrence) = [];
+  faceNodes = [faceNodes;faceNodes(faceId(junctionRows),:)];
+  faceId(junctionRows) = nFaces + (1:numel(junctionRows)).';
+  nFaces = size(faceNodes,1);
+  counts = accumarray(faceId,1,[nFaces,1]);
+end
 assert(all(counts <= 2), 'GReS:NonManifoldGrid', ...
   'A face belongs to more than two cells.');
 [~,order] = sortrows([faceId,(1:numel(faceId)).']);

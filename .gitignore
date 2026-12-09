@@ -53,6 +53,9 @@
 Tests/**/*.pdf
 Tests/**/*.png
 
+# Simulation log
+Tests/**/*.log
+
 # Temporary folders with external classes
 /Code/cross_grid/
 

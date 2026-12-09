@@ -65,6 +65,8 @@ classdef (Abstract) SolutionScheme < handle
 
         initialize(obj);
         setLinearSolver(obj,varargin{:});
+      else
+        addpath(genpath(fullfile(gres_root,'ThirdPartyLibs','ChronosLab','sources')));
       end
 
       obj.t = obj.t + obj.dt;
