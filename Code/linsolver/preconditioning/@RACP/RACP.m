@@ -47,9 +47,6 @@ classdef RACP < preconditioner
       % Base left-preconditioner handle (used to restore symmetric blocks)
       baseApply_L = []
 
-      % True when a parent augmentation outside this RACP is nonlinear
-      isParentAugmentationNonlinear = false
-
    end
 
    methods
@@ -152,6 +149,12 @@ classdef RACP < preconditioner
          [A, b] = obj.innerPrec.scaleSystem(A, b);
       end
 
+      % Delegate state block updates to inner preconditioner on variable blocks
+      function updateStateBlocks(obj, A)
+         idxMain = obj.getKindBlocks("variable");
+         obj.innerPrec.updateStateBlocks(A(idxMain, idxMain));
+      end
+
       % Propagate parent augmentation nonlinearity flag to inner preconditioner
       function setParentAugmentationNonlinear(obj, isNonLin)
          obj.isParentAugmentationNonlinear = logical(isNonLin);
@@ -160,22 +163,10 @@ classdef RACP < preconditioner
 
       % Return global-to-local block indices eligible for Ruiz freezing when interfaces are linear
       function blocks = getFreezeBlocks(obj)
-         blocks = [];
-         if obj.isParentAugmentationNonlinear
-            return;
-         end
-         innerFreeze = obj.innerPrec.getFreezeBlocks();
-         if isempty(innerFreeze)
-            return;
-         end
          idxMain = obj.getKindBlocks("variable");
          idxSupp = obj.getKindBlocks("interface");
-         mainFreeze = idxMain(innerFreeze);
-         freezeVars = unique([obj.blockInfo(mainFreeze).varName]);
-         coupledInt = idxSupp(ismember([obj.blockInfo(idxSupp).varName], freezeVars));
-         if obj.areInterfacesLinear(coupledInt)
-            blocks = [mainFreeze, coupledInt];
-         end
+         blocks = obj.getChildFreezeBlocks(obj.innerPrec, idxMain, idxSupp, ...
+            @(mf, aux) obj.coupledInterfaces(mf, aux), @(aux) obj.areInterfacesLinear(aux));
       end
 
       % Build timing tree including inner preconditioner
@@ -189,6 +180,12 @@ classdef RACP < preconditioner
    end
 
    methods (Access = private)
+      % Return interface blocks coupled to the variables of mainFreeze
+      function coupled = coupledInterfaces(obj, mainFreeze, idxSupp)
+         freezeVars = unique([obj.blockInfo(mainFreeze).varName]);
+         coupled = idxSupp(ismember([obj.blockInfo(idxSupp).varName], freezeVars));
+      end
+
       % Check whether all specified interface blocks have linear constraints
       function isLin = areInterfacesLinear(obj, intBlocks)
          isLin = true;

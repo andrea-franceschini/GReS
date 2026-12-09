@@ -11,7 +11,7 @@ function A = Compute(obj, A, symMat, varargin)
    obj.PrecSym = floor(sum(symMat, 'all') / (size(symMat, 1))^2);
 
    % Resolve local block indices
-   uBlk = obj.getPhysicsBlocks("displacements");
+   uBlk = obj.getPhysicsBlocks(["displacements", "fractureJump"]);
    flowBlk = obj.getPhysicsBlocks(["pressure", "saturation"]);
    pBlkVar = obj.getVarBlocks("pressure");
    sBlkVar = obj.getVarBlocks("saturation");

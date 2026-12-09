@@ -25,9 +25,6 @@ classdef fixedStress < preconditioner
       % Discretizer
       domain
 
-      % True when a parent augmentation outside this fixedStress is nonlinear
-      isParentAugmentationNonlinear = false
-
    end
 
    methods
@@ -126,7 +123,7 @@ classdef fixedStress < preconditioner
          setBlockScope@preconditioner(obj, sysInfo, blockIds);
          
          % Get all mechanical blocks (also interfaces)
-         uBlk = obj.getPhysicsBlocks("displacements");
+         uBlk = obj.getPhysicsBlocks(["displacements", "fractureJump"]);
 
          % Get all flux blocks (also interfaces)
          flowBlk = obj.getPhysicsBlocks(["pressure", "saturation"]);
@@ -136,15 +133,25 @@ classdef fixedStress < preconditioner
          obj.FlowPrec.setBlockScope(sysInfo, obj.precBlocks(flowBlk));
       end
 
-      % Store whether parent augmentation outside this preconditioner is nonlinear
+      % Propagate parent augmentation nonlinearity flag to mechanics and flow children
       function setParentAugmentationNonlinear(obj, isNonLin)
          obj.isParentAugmentationNonlinear = logical(isNonLin);
+         obj.MechPrec.setParentAugmentationNonlinear(obj.isParentAugmentationNonlinear);
+         obj.FlowPrec.setParentAugmentationNonlinear(obj.isParentAugmentationNonlinear);
+      end
+
+      % Delegate state block updates to mechanics and flow children
+      function updateStateBlocks(obj, A)
+         uBlk = obj.getPhysicsBlocks(["displacements", "fractureJump"]);
+         flowBlk = obj.getPhysicsBlocks(["pressure", "saturation"]);
+         obj.MechPrec.updateStateBlocks(A(uBlk, uBlk));
+         obj.FlowPrec.updateStateBlocks(A(flowBlk, flowBlk));
       end
 
       % Return local mechanics blocks eligible for Ruiz freezing when mechanics remains linear
       function blocks = getFreezeBlocks(obj)
          if obj.isMechLinear() && obj.isMechLinearOld
-            blocks = obj.getPhysicsBlocks("displacements");
+            blocks = obj.getPhysicsBlocks(["displacements", "fractureJump"]);
          else
             blocks = [];
          end
@@ -213,7 +220,7 @@ classdef fixedStress < preconditioner
          isLin = true;
 
          domains = obj.getVarBlocks("displacements");
-         interfaces = intersect(obj.getPhysicsBlocks("displacements"),obj.getKindBlocks("interface"));
+         interfaces = intersect(obj.getPhysicsBlocks(["displacements", "fractureJump"]), obj.getKindBlocks("interface"));
 
          if obj.isParentAugmentationNonlinear
             isLin = false;
@@ -241,10 +248,10 @@ classdef fixedStress < preconditioner
             mSolver = dom.getPhysicsSolver(obj.blockInfo(d).solverType);
             
             % Ask if it is currently linear
-            if isa(mSolver,"Poromechanics")
-               isLin = mSolver.isLinear();
-            else
+            if isa(mSolver, "BiotFullyCoupled")
                isLin = mSolver.getMechSolver().isLinear();
+            else
+               isLin = mSolver.isLinear();
             end
 
             % Fast exit if false

@@ -71,7 +71,7 @@ classdef RuizScaling < handle
 
       % Scale a block-cell matrix using stored diagonal factors: D_i * A_{ij} * D_j'
       function Abal = scaleCellMat(obj, A)
-         if ~obj.scalingFlag || obj.isExternal
+         if ~obj.scalingFlag
             Abal = A;
             return;
          end
@@ -93,7 +93,7 @@ classdef RuizScaling < handle
       %   scaleSparseMat(obj, A, iblock)         -> D_i * A * D_i'
       %   scaleSparseMat(obj, A, iblock, jblock) -> D_i * A * D_j'
       function Abal = scaleSparseMat(obj, A, iblock, jblock)
-         if ~obj.scalingFlag || obj.isExternal
+         if ~obj.scalingFlag
             Abal = A;
             return;
          end

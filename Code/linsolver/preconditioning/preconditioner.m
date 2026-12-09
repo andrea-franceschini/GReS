@@ -20,6 +20,9 @@ classdef (Abstract) preconditioner < handle
    properties (Access = protected)
       % Flag for debug
       DEBUGflag = false
+
+      % True when a parent augmentation outside this preconditioner is nonlinear
+      isParentAugmentationNonlinear = false
    end
 
    properties (GetAccess = public, SetAccess = protected)
@@ -182,6 +185,43 @@ classdef (Abstract) preconditioner < handle
          % Default for leaf preconditioners (aAMG, aFSAI, direct):
          % Retains activeBlockIds in their natural domain sequence.
          blockOrder = activeBlockIds;
+      end
+   end
+
+   methods (Access = protected)
+      % Compute local block indices eligible for Ruiz freezing across an inner preconditioner and auxiliary blocks
+      function blocks = getChildFreezeBlocks(obj, innerPrec, mainIdx, auxIdx, coupleAuxFn, isAuxLinearFn)
+         blocks = [];
+         if obj.isParentAugmentationNonlinear
+            return;
+         end
+         innerFreeze = innerPrec.getFreezeBlocks();
+         if isempty(innerFreeze)
+            return;
+         end
+         mainFreeze = mainIdx(innerFreeze);
+         coupledAux = coupleAuxFn(mainFreeze, auxIdx);
+         if isAuxLinearFn(coupledAux)
+            blocks = [mainFreeze, coupledAux];
+         end
+      end
+
+      % Propagate nonlinearity to innerPrec, freeze eligible blocks, and apply Ruiz scaling
+      function A = applyRuizWithFreeze(obj, A, innerPrec, mainIdx, auxIdx, coupleAuxFn, isAuxLinearFn)
+         freezeBlk = [];
+         innerFreeze = innerPrec.getFreezeBlocks();
+         if ~isempty(innerFreeze)
+            mainFreeze = mainIdx(innerFreeze);
+            coupledAux = coupleAuxFn(mainFreeze, auxIdx);
+            parentNonLin = obj.isParentAugmentationNonlinear || ~isAuxLinearFn(coupledAux);
+            innerPrec.setParentAugmentationNonlinear(parentNonLin);
+            if ~parentNonLin
+               freezeBlk = [mainFreeze, coupledAux];
+            end
+         else
+            innerPrec.setParentAugmentationNonlinear(obj.isParentAugmentationNonlinear || ~isAuxLinearFn(auxIdx));
+         end
+         A = obj.Ruiz.Compute(A, 'freezeBlocks', freezeBlk);
       end
    end
 

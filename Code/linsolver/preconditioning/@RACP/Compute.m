@@ -16,28 +16,9 @@ function A = Compute(obj,A,symMat,varargin)
    idxMain = obj.getKindBlocks("variable");
    idxSupp = obj.getKindBlocks("interface");
 
-   % Determine whether inner recyclable blocks and their coupled interfaces can be frozen
-   freezeBlk = [];
-   innerFreeze = obj.innerPrec.getFreezeBlocks();
-   if ~isempty(innerFreeze)
-      mainFreeze = idxMain(innerFreeze);
-      freezeVars = unique([obj.blockInfo(mainFreeze).varName]);
-      coupledInt = idxSupp(ismember([obj.blockInfo(idxSupp).varName], freezeVars));
-      parentNonLin = obj.isParentAugmentationNonlinear || ~obj.areInterfacesLinear(coupledInt);
-      obj.innerPrec.setParentAugmentationNonlinear(parentNonLin);
-      if ~parentNonLin
-         freezeBlk = [mainFreeze, coupledInt];
-      end
-   else
-      obj.innerPrec.setParentAugmentationNonlinear(obj.isParentAugmentationNonlinear || ~obj.areInterfacesLinear(idxSupp));
-   end
-
-   % Compute and apply Ruiz diagonal scaling on full block matrix A if owned here
-   if ~isempty(freezeBlk)
-      A = obj.Ruiz.Compute(A, 'freezeBlocks', freezeBlk);
-   else
-      A = obj.Ruiz.Compute(A);
-   end
+   % Propagate interface nonlinearity, freeze recyclable blocks, and apply Ruiz scaling
+   A = obj.applyRuizWithFreeze(A, obj.innerPrec, idxMain, idxSupp, ...
+      @(mf, aux) obj.coupledInterfaces(mf, aux), @(aux) obj.areInterfacesLinear(aux));
 
    % Condense only saddle-point interfaces into block K+1, keeping variable blocks separate
    A = obj.condenseDomains(A);

@@ -57,18 +57,17 @@ classdef growing < preconditioner
          % Reset size diff to 0 after full recomputation
          obj.sizeDiff = 0;
 
-         % Check that the matrix is in sparse format and not in cell format
-         if iscell(A)
-            A = A{1,1};
-         end
+         % Compute and apply Ruiz diagonal scaling if owned at this level
+         A = obj.Ruiz.Compute(A);
 
          % Size at which has been computed
-         obj.sizeComp = size(A,1);
+         obj.sizeComp = size(A{1, 1}, 1);
 
          % Compute the test space
-         TV0 = ones(obj.sizeComp,1);
-      
-         % Compute the amg for block 11
+         TV0 = ones(obj.sizeComp, 1);
+
+         % Propagate sliced Ruiz scaling and compute AMG for block 11
+         obj.AMG.Ruiz = obj.Ruiz.slice(1);
          tIn = tic;
          obj.AMG.Compute(A, obj.PrecSym, TV0);
          tInner = toc(tIn);
@@ -125,6 +124,11 @@ classdef growing < preconditioner
       % Delegate system rate scaling to inner AMG
       function [A, b] = scaleSystem(obj, A, b)
          [A, b] = obj.AMG.scaleSystem(A, b);
+      end
+
+      % Delegate state block updates to inner AMG
+      function updateStateBlocks(obj, A)
+         obj.AMG.updateStateBlocks(A);
       end
 
       % Build timing tree including inner AMG

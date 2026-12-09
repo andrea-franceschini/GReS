@@ -22,23 +22,27 @@ classdef efemPrec < preconditioner
       function updateStateBlocks(obj, A)
          % Cheap update for reuse
 
-         uBlk = obj.getVarBlocks("displacements");
+         uBlk = obj.getPhysicsBlocks("displacements");
          jBlk = obj.getVarBlocks("fractureJump");
 
-         % Check symmetry
-         A22 = A{jBlk,jBlk};
-         symm = norm(A22-A22','f')/norm(A22,'f') < obj.nsyTol;
+         % Check symmetry per jump diagonal block without assembling full A22
+         symm = true;
+         for j = jBlk
+            Ajj = A{j, j};
+            if norm(Ajj - Ajj', 'f') >= obj.nsyTol * norm(Ajj, 'f')
+               symm = false;
+               break;
+            end
+         end
 
-         % Compute the factorization of the 22 block
-         obj.FSAI.Compute(A22, symm);
-         
-         % Compute reverse Schur complement of A11
+         % Recompute jump block factorization and coupling handles while keeping innerPrec frozen
+         obj.FSAI.Compute(A(jBlk, jBlk), symm);
          invC = @(x) obj.FSAI.Prec.right * (obj.FSAI.Prec.left * x);
-         B1 = A{uBlk,jBlk};
-         B2 = A{jBlk,uBlk};
-      
-         % Update function handle while keeping the frozen AMG hierarchy S
+         B1 = cell2matrix(A(uBlk, jBlk));
+         B2 = cell2matrix(A(jBlk, uBlk));
          obj.Apply_L = @(x) obj.ApplyLeft(x, B1, B2, invC);
+
+         obj.innerPrec.updateStateBlocks(A(uBlk, uBlk));
       end
 
       % Constructor Function
@@ -81,13 +85,27 @@ classdef efemPrec < preconditioner
          blockOrder = [uOrder, jBlocks];
       end
 
-      % Set diagonal block scope and propagate to AMG and FSAI children
+      % Set diagonal block scope and propagate to mechanics and FSAI children
       function setBlockScope(obj, sysInfo, blockIds)
          setBlockScope@preconditioner(obj, sysInfo, blockIds);
-         uBlk = obj.getVarBlocks("displacements");
+         uBlk = obj.getPhysicsBlocks("displacements");
          jBlk = obj.getVarBlocks("fractureJump");
          obj.innerPrec.setBlockScope(sysInfo, obj.precBlocks(uBlk));
          obj.FSAI.setBlockScope(sysInfo, obj.precBlocks(jBlk));
+      end
+
+      % Propagate parent augmentation nonlinearity flag to inner mechanics preconditioner
+      function setParentAugmentationNonlinear(obj, isNonLin)
+         obj.isParentAugmentationNonlinear = logical(isNonLin);
+         obj.innerPrec.setParentAugmentationNonlinear(obj.isParentAugmentationNonlinear);
+      end
+
+      % Return local block indices eligible for Ruiz freezing when jump domains are linear
+      function blocks = getFreezeBlocks(obj)
+         uBlk = obj.getPhysicsBlocks("displacements");
+         jBlk = obj.getVarBlocks("fractureJump");
+         blocks = obj.getChildFreezeBlocks(obj.innerPrec, uBlk, jBlk, ...
+            @(mf, aux) obj.coupledJumpBlocks(mf, aux), @(aux) obj.areJumpBlocksLinear(aux));
       end
 
       % Delegate system rate scaling to inner mechanics preconditioner
@@ -107,6 +125,30 @@ classdef efemPrec < preconditioner
    end
 
    methods (Access = private)
+
+      % Return fractureJump blocks belonging to the domains of mainFreeze
+      function coupled = coupledJumpBlocks(obj, mainFreeze, jBlk)
+         mfDoms = unique([obj.blockInfo(mainFreeze).domainId]);
+         coupled = jBlk(ismember([obj.blockInfo(jBlk).domainId], mfDoms));
+      end
+
+      % Check whether all specified fractureJump domain solvers are linear
+      function isLin = areJumpBlocksLinear(obj, jBlocks)
+         isLin = true;
+         for j = jBlocks
+            blk = obj.blockInfo(j);
+            dom = obj.model.domains(blk.domainId);
+            solver = dom.getPhysicsSolver(blk.solverType);
+            if isa(solver, "BiotFullyCoupled")
+               isLin = solver.getMechSolver().isLinear();
+            else
+               isLin = solver.isLinear();
+            end
+            if ~isLin
+               return;
+            end
+         end
+      end
 
       % Apply the left preconditioner
       function x = ApplyLeft(obj, b, B1, B2, invC)

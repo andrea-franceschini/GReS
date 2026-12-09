@@ -4,11 +4,9 @@ function A = Compute(obj,A,symm,varargin)
    % Correct if symm is a matrix
    symm = isequal(sum(diag(symm)), size(symm,1));
 
-   if iscell(A)
-      % Apply Ruiz diagonal scaling if owned at this level, then assemble sparse matrix
-      A = obj.Ruiz.Compute(A);
-      A = cell2matrix(A);
-   end
+   % Apply Ruiz diagonal scaling if owned at this level, then assemble sparse matrix
+   A = obj.Ruiz.Compute(A);
+   A = cell2matrix(A);
 
    % Use caller-provided test space (e.g. growing) or build and scale locally
    if nargin >= 4 && ~isempty(varargin{1})

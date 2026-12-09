@@ -7,30 +7,14 @@ function [Prec,ChronosFlag,scalingFlag] = choosePrec(obj,debugflag,model,simpara
    sys = obj.systemInfo;
    multiDomFlag = (numel(model.domains) > 1);
 
-   % Check if the problem comes from multiphysics (max number of variables in any single domain > 1)
-   multiPhysFlag = (max(arrayfun(@(x) x.dofm.getNumberOfVariables(), model.domains)) > 1);
-
-   % Check if multiphysics multidomain
-   if multiPhysFlag && multiDomFlag
-      scalingFlag = true;
-      order = "racpFirst";
-      if isfield(simparams.linSolverParams, 'multiDomPrecOrder')
-         order = simparams.linSolverParams.multiDomPrecOrder;
-      end
-      Prec = resolvePreconditioner(obj, model, simparams, 1:sys.nBlocks, order);
-      if ~isempty(Prec)
-         ChronosFlag = true;
-      else
-         gresLog().warning(3, 'Multiphysics with multidomain could not be resolved, falling back to MATLAB solver');
-      end
-      return;
-   end
-
-   % Select the physics, check if asked by user directly
+   % Determine whether multiple physical fields are active
    if isempty(physname)
       physname = [sys.varBlocks.varName];
-   else
-      multiPhysFlag = numel(physname) > 1;
+   end
+   uPhys = unique(string(physname));
+   multiPhysFlag = numel(uPhys) > 1;
+   if multiDomFlag
+      multiPhysFlag = multiPhysFlag || (max(arrayfun(@(x) x.dofm.getNumberOfVariables(), model.domains)) > 1);
    end
 
    % Check if it needs the growing preconditioner
@@ -48,14 +32,20 @@ function [Prec,ChronosFlag,scalingFlag] = choosePrec(obj,debugflag,model,simpara
       end         
    end
 
-   % Now choose the correct preconditioner for the correct case
-   if(multiPhysFlag && ~multiDomFlag)
+   % Resolve single- or multi-domain multiphysics recursively
+   if multiPhysFlag
       scalingFlag = true;
-      [ChronosFlag,Prec] = chooseMultiPhys(obj,model,simparams,debugflag,physname);
+      order = "racpFirst";
+      if isfield(simparams.linSolverParams, 'multiDomPrecOrder')
+         order = simparams.linSolverParams.multiDomPrecOrder;
+      end
+      Prec = resolvePreconditioner(obj, model, simparams, 1:sys.nBlocks, order);
+      if ~isempty(Prec)
+         ChronosFlag = true;
+      else
+         gresLog().warning(3, 'Multiphysics could not be resolved, falling back to MATLAB solver');
+      end
    else
-      % Keep only the unique one for the single physics
-      physname = unique(physname);
-
-      [ChronosFlag,Prec] = chooseSinglePhys(obj,model,simparams,debugflag,physname);
+      [ChronosFlag,Prec] = chooseSinglePhys(obj,model,simparams,debugflag,uPhys);
    end
 end
