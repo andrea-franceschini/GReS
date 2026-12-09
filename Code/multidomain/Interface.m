@@ -322,9 +322,9 @@ classdef Interface < handle
 
           matrix = in.matrix;
           neigh = in.cells.matrixFaces;
-          faceId = matrix.cells.surfaces.faceId;
-          grid1 = matrix.getSurfaceGrid(ismember(faceId,neigh(:,1)));
-          grid2 = matrix.getSurfaceGrid(ismember(faceId,neigh(:,2)));
+          % The split sides are topological boundary faces.
+          grid1 = matrix.getGridBoundary(neigh(:,1));
+          grid2 = matrix.getGridBoundary(neigh(:,2));
           gridInterf = in;
 
           domains = [varargin{1};varargin{1}];

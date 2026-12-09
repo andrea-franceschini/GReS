@@ -1,6 +1,7 @@
 function [matrix, fractureGrids] = createFracturedGrid(bounds, fractures, varargin)
-%CREATEFRACTUREDGRID Mesh a box and split its faces along planar fractures.
-%   bounds is [xmin xmax; ymin ymax; zmin zmax]. Each entry of fractures is
+%CREATEFRACTUREDGRID Split a box mesh along planar fractures.
+%   The first argument is [xmin xmax; ymin ymax; zmin zmax] or a 3D
+%   Cartesian hexahedral grid from structuredMesh. Each entry of fractures is
 %   an ordered N-by-3 perimeter or a struct with center, normal and extents.
 %   A single perimeter or a struct array can also be passed directly.
 %   extents contains the two full side lengths of a centered rectangle.
@@ -18,25 +19,44 @@ function [matrix, fractureGrids] = createFracturedGrid(bounds, fractures, vararg
 %   structured=true builds a Cartesian grid with coordinate-aligned
 %   fracture planes and perimeters, using the smaller supplied mesh size
 %   throughout. transitionFactor applies only to unstructured grids.
+%   A supplied host automatically uses structured meshing and retains its
+%   cell layout and tags. Interior coordinate layers move to fit the fracture
+%   planes and perimeters, while the outer box and the input grid stay fixed.
+%   Each required coordinate needs a distinct nearest interior host layer.
+%   maxNodeShift limits total displacement per node (default Inf, 0 for
+%   exact matching). Mesh size options apply only when building a new host.
 %   Matrix nodes are shared across intact faces, including internal fracture
 %   fronts. Separate rock sectors at fracture interiors and crossings use
 %   coincident node copies.
 
 
-% deal input parameters
+% Separate the supplied-host path from the paths that generate a new mesh.
 default = struct('matrixMeshSize',0,...
                  'fractureMeshSize',0,...
                  'transitionFactor',2.0,...
                  'meshSize',0,...
-                 'structured',false);
+                 'structured',false,...
+                 'maxNodeShift',inf);
 
 options = readInput(default,varargin{:});
+host = [];
+hostAxes = {};
+if isa(bounds,'Grid')
+  host = bounds;
+  hostAxes = getHostAxes(host);
+  bounds = [cellfun(@min,hostAxes);cellfun(@max,hostAxes)].';
+  options.structured = true;
+  validateattributes(options.maxNodeShift,{'numeric'},{'real','scalar','nonnegative'});
+  assert(all([options.meshSize,options.matrixMeshSize,options.fractureMeshSize] == 0), ...
+    'GReS:StructuredFractureHost', 'Specify mesh spacing when building the host grid.');
+end
+
 
 assert(all(size(bounds) == [3,2]));
 assert(all(bounds(:,1) < bounds(:,2)), 'GReS:GmshBounds', ...
   'Each box lower bound must be smaller than its upper bound.');
 
-% collect fractures in a cell array
+% Normalize the input to one perimeter and oriented normal per fracture.
 if isstruct(fractures)
   fractures = num2cell(fractures);
 elseif isnumeric(fractures)
@@ -50,13 +70,11 @@ end
 polygons = cell(size(fractures));
 normals = zeros(numel(fractures),3);
 
-% get unified fracture geometry description
-% resolve struct fracture as perimeters
 for k = 1:numel(fractures)
   [polygons{k},normals(k,:)] = fracturePerimeter(fractures{k}, k);
 end
 
-% requested mesh size for matrix and fracture
+% Resolve the legacy global size before dispatching to a mesher.
 matrixSize = options.matrixMeshSize;
 fractureSize = options.fractureMeshSize;
 if options.meshSize > 0
@@ -66,10 +84,15 @@ if options.meshSize > 0
 end
 
 if options.structured
-  % attempt to create a structured grid with hexahedra 
-  % requires the fracture to be parallel to the coordinate axis
-  [matrix,faceIds] = structuredFractureMesh(bounds,polygons,normals, ...
-    matrixSize,fractureSize);
+  [breaks,normalAxes] = structuredFractureBreaks(bounds,polygons,normals);
+  if isempty(host)
+    axes = refineAxes(breaks,matrixSize,fractureSize);
+    matrix = structuredMesh(axes{:});
+  else
+    matrix = fitStructuredHost(host,hostAxes,breaks,options.maxNodeShift);
+  end
+  matrix.processGeometry();
+  faceIds = findStructuredFractureFaces(matrix,polygons,normalAxes);
 else
 
   % Build the conforming tetrahedral mesh through the individual Gmsh calls.
@@ -102,6 +125,7 @@ if isempty(fractures)
   return
 end
 
+% Split all fractures together so nodes at intersections see every cut.
 for k = 1:numel(faceIds)
   assert(~isempty(faceIds{k}) && all(~matrix.faces.isBoundary(faceIds{k})), ...
     'GReS:GmshFractureTopology', 'Fracture %d must match internal matrix faces.',k);
@@ -113,6 +137,7 @@ assert(numel(unique(ids)) == numel(ids), 'GReS:GmshFractureOverlap', ...
 matrixFaces = matrix.faces.connectivity.toMatrix();
 
 splitIds = splitMatrixFaces(matrix, ids, matrixFaces);
+% Each fracture cell references the two opposing faces of the split.
 first = 1;
 for k = 1:numel(faceIds)
   last = first + numel(faceIds{k}) - 1;
@@ -127,7 +152,8 @@ for k = 1:numel(faceIds)
 end
 end
 
-function [matrix,faceIds] = structuredFractureMesh(bounds,polygons,normals,matrixSize,fractureSize)
+function [axes,normalAxes] = structuredFractureBreaks(bounds,polygons,normals)
+% Fracture vertices define the coordinate layers needed to tile each polygon.
 axes = num2cell(bounds.',1);
 normalAxes = zeros(numel(polygons),1);
 for k = 1:numel(polygons)
@@ -147,15 +173,18 @@ for k = 1:numel(polygons)
     axes{d} = [axes{d};polygon(:,d)];
   end
 end
+axes = cellfun(@unique,axes,'UniformOutput',false);
+end
 
+function axes = refineAxes(axes,matrixSize,fractureSize)
+% The generated Cartesian mesh uses the smaller target size in every interval.
 sizes = [matrixSize,fractureSize];
 step = min(sizes(sizes > 0));
+if isempty(step)
+  return
+end
 for d = 1:3
-  breaks = unique(axes{d});
-  if isempty(step)
-    axes{d} = breaks;
-    continue
-  end
+  breaks = axes{d};
   intervals = cell(numel(breaks)-1,1);
   for j = 1:numel(intervals)
     n = ceil((breaks(j+1)-breaks(j))/step);
@@ -164,9 +193,58 @@ for d = 1:3
   end
   axes{d} = [vertcat(intervals{:});breaks(end)];
 end
-matrix = structuredMesh(axes{:});
-matrix.processGeometry();
+end
 
+function axes = getHostAxes(host)
+assert(isa(host,'StructuredGrid') && host.nDim == 3 && ...
+  size(host.coordinates,2) == 3 && all(isfinite(host.coordinates),'all') && ...
+  ~isempty(host.cells.connectivity) && all(host.cells.VTKType == VTKType.Hexa), ...
+  'GReS:StructuredFractureHost', 'Supply a 3D Cartesian hexahedral grid from structuredMesh.');
+axes = arrayfun(@(d) unique(host.coordinates(:,d)),1:3,'UniformOutput',false);
+n = cellfun(@numel,axes);
+assert(all(n > 1) && prod(n) == size(host.coordinates,1) && ...
+  size(unique(host.coordinates,'rows'),1) == prod(n) && ...
+  prod(n-1) == size(host.cells.connectivity,1), ...
+  'GReS:StructuredFractureHost', 'The host must be an unsplit Cartesian grid.');
+end
+
+function matrix = fitStructuredHost(host,axes,breaks,maxNodeShift)
+% Assign each required interior break to its nearest interior host layer.
+% Compute every assignment from the original grid so fracture order has no effect.
+coordinates = host.coordinates;
+for d = 1:3
+  original = axes{d};
+  targets = breaks{d}(2:end-1);
+  fitted = original;
+  if ~isempty(targets)
+    assert(numel(original) > 2, 'GReS:StructuredFractureFit', ...
+      'Axis %d needs interior host layers to fit the fractures.',d);
+    layers = interp1(original,1:numel(original),targets,'nearest');
+    layers = max(2,min(numel(original)-1,layers));
+    assert(numel(unique(layers)) == numel(targets), 'GReS:StructuredFractureFit', ...
+      'Fracture coordinates compete for the same host layer on axis %d.',d);
+    fitted(layers) = targets;
+    assert(all(diff(fitted) > 0), 'GReS:StructuredFractureFit', ...
+      'Fitting the fractures would collapse or invert cells on axis %d.',d);
+  end
+  [~,layers] = ismember(coordinates(:,d),original);
+  coordinates(:,d) = fitted(layers);
+end
+assert(all(vecnorm(coordinates-host.coordinates,2,2) <= maxNodeShift), ...
+  'GReS:StructuredFractureFit', 'Fitting the fractures exceeds maxNodeShift.');
+
+% Grid is a handle class. Build a separate grid with the host's raw topology
+% and tags, then let the caller rebuild geometry from the translated nodes.
+matrix = StructuredGrid();
+matrix.nDim = host.nDim;
+matrix.coordinates = coordinates;
+matrix.cells = host.cells;
+matrix.surfaces = host.surfaces;
+matrix.setStructured();
+end
+
+function faceIds = findStructuredFractureFaces(matrix,polygons,normalAxes)
+% Aligned perimeters follow mesh edges, so a face center determines membership.
 centers = matrix.faces.center;
 faceNodes = matrix.faces.connectivity.toMatrix();
 faceIds = cell(size(polygons));
@@ -229,6 +307,8 @@ function pairs = splitMatrixFaces(matrix, ids, connectivity)
 
 faces = matrix.faces;
 oldCells = matrix.cells.connectivity;
+% Split incident cell sectors first, then rebuild the two face connectivities
+% from their respective owners. The copies start at the same coordinates.
 newCells = splitMatrixNodes(matrix, ids, connectivity);
 matrix.cells.connectivity = newCells;
 matrix.nNodes = size(matrix.coordinates,1);
@@ -265,7 +345,6 @@ end
 function cells = splitMatrixNodes(matrix, ids, connectivity)
 % Give each connected component of the node's incident cells one node copy.
 % Connections cross intact faces only. Cells remain connected around an
-
 % internal fracture front, so its nodes stay shared.
 cells = matrix.cells.connectivity;
 neighbors = matrix.faces.neighbors;

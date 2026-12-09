@@ -123,11 +123,22 @@ classdef Grid < handle
     end
 
 
-    function outGrid = getGridBoundary(obj)
+    function outGrid = getGridBoundary(obj,faceIds)
 
+      % Extract topological boundary faces, including untagged fracture sides.
       f = obj.faces;
-      isBnd = f.isBoundary;
-      surfConn = getRows(f.connectivity,find(isBnd));
+      if nargin < 2
+        faceIds = find(f.isBoundary);
+      else
+        validateattributes(faceIds,{'numeric'},{'vector','integer','positive','<=',f.num});
+        faceIds = faceIds(:);
+        assert(all(f.isBoundary(faceIds)), 'GReS:GridBoundaryFaces', ...
+          'Requested faces must be grid boundary faces.');
+      end
+      if isempty(faceIds)
+        outGrid = Grid();
+        return
+      end
 
       tmpGrid = Grid();
       tmpGrid.coordinates = obj.coordinates;
@@ -135,14 +146,15 @@ classdef Grid < handle
 
       
 
-      s.connectivity = surfConn;
-      s.num          = sum(isBnd);
+      s.connectivity = getRows(f.connectivity,faceIds);
+      s.num          = numel(faceIds);
       s.tag          = ones(s.num,1);
-      s.VTKType      = f.VTKType(isBnd);
-      s.normal       = f.normal(isBnd,:);
-      s.area         = f.area(isBnd);
-      s.faceId       = find(isBnd);
-      s.center       = f.center(isBnd,:);
+      s.numVerts     = f.numVerts(faceIds);
+      s.VTKType      = f.VTKType(faceIds);
+      s.normal       = f.normal(faceIds,:);
+      s.area         = f.area(faceIds);
+      s.faceId       = faceIds;
+      s.center       = f.center(faceIds,:);
       tmpGrid.surfaces = s;
 
       outGrid = getSurfaceGrid(tmpGrid,true(tmpGrid.surfaces.num,1));

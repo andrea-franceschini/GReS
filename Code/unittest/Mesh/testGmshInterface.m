@@ -57,6 +57,62 @@ classdef testGmshInterface < matlab.unittest.TestCase
         'GReS:StructuredFractureAlignment');
     end
 
+    function fitsFracturesOnSuppliedStructuredHost(testCase)
+      host = structuredMesh([0 .48 1],[0 .19 .5 .81 1],[0 .21 .5 .79 1]);
+      host.cells.tag(1) = 2;
+      host.processGeometry();
+      coordinates = host.coordinates;
+      connectivity = host.cells.connectivity;
+      perimeter = [.5 .2 .2; .5 .8 .2; .5 .8 .8; .5 .2 .8];
+
+      [matrix,grids] = createFracturedGrid(host,perimeter,'maxNodeShift',.03);
+      testCase.verifyEqual(host.coordinates,coordinates);
+      testCase.verifyEqual(host.cells.connectivity,connectivity);
+      testCase.verifyEqual(matrix.cells.num,host.cells.num);
+      testCase.verifyEqual(matrix.cells.tag,host.cells.tag);
+      testCase.verifyEqual(matrix.surfaces.tag,host.surfaces.tag);
+      testCase.verifyEqual(sum(matrix.cells.volume),1,'AbsTol',1e-12);
+      testCase.verifyEqual(sum(grids{1}.cells.area),.36,'AbsTol',1e-12);
+      testCase.verifyEqual(grids{1}.coordinates(:,1), ...
+        repmat(.5,grids{1}.nNodes,1));
+      testCase.verifyIntactFaceNodes(matrix);
+
+      testCase.verifyError(@() createFracturedGrid(host,perimeter,'maxNodeShift',.02), ...
+        'GReS:StructuredFractureFit');
+      fittedHost = structuredMesh([0 .5 1],[0 .2 .5 .8 1],[0 .2 .5 .8 1]);
+      exactMatrix = createFracturedGrid(fittedHost,perimeter,'maxNodeShift',0);
+      testCase.verifyEqual(exactMatrix.coordinates(1:size(fittedHost.coordinates,1),:), ...
+        fittedHost.coordinates);
+
+      competing = perimeter;
+      competing(:,1) = .51;
+      testCase.verifyError(@() createFracturedGrid(host,{perimeter,competing}), ...
+        'GReS:StructuredFractureFit');
+      perimeter(:,1) = perimeter(:,2);
+      testCase.verifyError(@() createFracturedGrid(host,perimeter), ...
+        'GReS:StructuredFractureAlignment');
+    end
+
+    function buildsInterfaceFromSuppliedHostFracture(testCase)
+      host = structuredMesh([0 .48 1],[0 .19 .5 .81 1],[0 .21 .5 .79 1]);
+      perimeter = [.5 .2 .2; .5 .8 .2; .5 .8 .8; .5 .2 .8];
+      [matrix,grids] = createFracturedGrid(host,perimeter);
+      fracture = grids{1};
+      pairs = fracture.cells.matrixFaces;
+      testCase.verifyEmpty(intersect(matrix.surfaces.faceId,pairs(:)));
+
+      interface = Interface(fracture,Domain('grid',matrix));
+      neighbors = interface.grid.neighbors;
+      testCase.verifyEqual(neighbors(:,1),(1:fracture.cells.num).');
+      for side = 1:2
+        trace = interface.grid.traceGrids(side);
+        testCase.verifyEqual(trace.cells.faceId(neighbors(:,side+1)),pairs(:,side));
+        hostNodes = matrix.faces.connectivity.toMatrix();
+        traceNodes = trace.cells.loc2glob(trace.cells.connectivity);
+        testCase.verifyEqual(sort(traceNodes,2),sort(hostNodes(trace.cells.faceId,:),2));
+      end
+    end
+
     function buildsIntersectingStructuredFractures(testCase)
       bounds = [0 1; 0 1; 0 1];
       fractures = {struct('center',[.5 .5 .5],'normal',[1 0 0],'extents',[.6 .6]), ...
