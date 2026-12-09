@@ -13,17 +13,8 @@ function [A] = Compute(obj,A,symMat,varargin)
    uBlk = obj.getVarBlocks("displacements");
    jBlk = obj.getVarBlocks("fractureJump");
 
-   % Compute or retrieve test space
-   if nargin >= 4 && ~isempty(varargin{1})
-      TV0 = varargin{1};
-   else
-      TV0 = obj.getBlockTestSpace(obj.model);
-   end
-
-   % Compute and apply Ruiz diagonal scaling if requested
+   % Compute and apply Ruiz diagonal scaling if owned at this level
    A = obj.Ruiz.Compute(A);
-   TV0 = obj.Ruiz.scaleTestSpace(TV0);
-   TV0 = TV0(uBlk);
 
    % Compute factorization of the jump block
    tIn = tic;
@@ -37,9 +28,10 @@ function [A] = Compute(obj,A,symMat,varargin)
    % Check in case of symmetric indefinite systems for FSAI
    innerPrecSym = obj.FSAI.PrecSym && obj.PrecSym && obj.FSAI.posDef;
 
-   % Compute the innerPrec for mechanics block
+   % Propagate sliced Ruiz scaling and compute the innerPrec for mechanics block
+   obj.innerPrec.Ruiz = obj.Ruiz.slice(uBlk);
    tIn = tic;
-   obj.innerPrec.Compute(S, innerPrecSym, TV0);
+   obj.innerPrec.Compute(S, innerPrecSym);
    tInnerPrec = toc(tIn);
 
    % Define handles for application of the preconditioner

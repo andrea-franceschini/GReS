@@ -93,6 +93,11 @@ classdef CPR < preconditioner
          obj.AMGP.setBlockScope(sysInfo, obj.precBlocks(pBlk));
       end
 
+      % Delegate system rate scaling to pressure preconditioner
+      function [A, b] = scaleSystem(obj, A, b)
+         [A, b] = obj.AMGP.scaleSystem(A, b);
+      end
+
       % Build timing tree including pressure AMG and full-system FSAI
       function node = getTimingTree(obj, label)
          if nargin < 2

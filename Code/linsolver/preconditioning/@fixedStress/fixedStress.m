@@ -6,9 +6,6 @@ classdef fixedStress < preconditioner
       MechPrec = []
       FlowPrec = []
 
-      % Flow preconditioner type: 'AMG' (single-phase) or 'CPR' (two-phase)
-      flowPrecType = 'AMG'
-
       % Flow part setup time (excluding one-time linear mechanics)
       tSetupFlow = 0
 
@@ -27,6 +24,9 @@ classdef fixedStress < preconditioner
 
       % Discretizer
       domain
+
+      % True when a parent augmentation outside this fixedStress is nonlinear
+      isParentAugmentationNonlinear = false
 
    end
 
@@ -70,14 +70,10 @@ classdef fixedStress < preconditioner
          % Create the inner mechanics AMG preconditioner
          obj.MechPrec = aAMG(debugflag,model,simparams,"displacements");
 
-         % The two versions supported for single domain are the following,
-         % but RACP as flowPrec is supported as well in the case of
-         % multiple domains
+         % Create the inner flow preconditioner for single- or two-phase flow
          if hasSat
-            obj.flowPrecType = 'CPR';
             obj.FlowPrec = CPR(debugflag, model, simparams);
          else
-            obj.flowPrecType = 'AMG';
             obj.FlowPrec = aAMG(debugflag,model,simparams,"pressure");
          end
       end
@@ -90,15 +86,6 @@ classdef fixedStress < preconditioner
                obj.MechPrec = varargin{k+1};
             elseif strcmpi(key, "flow")
                obj.FlowPrec = varargin{k+1};
-               if isa(obj.FlowPrec, 'CPR')
-                  obj.flowPrecType = 'CPR';
-               elseif isa(obj.FlowPrec, 'aAMG')
-                  obj.flowPrecType = 'AMG';
-               elseif isa(obj.FlowPrec, 'RACP')
-                  obj.flowPrecType = 'RACP';
-               else
-                  error('Unsupported flow preconditioner');
-               end
             end
          end
       end
@@ -149,10 +136,24 @@ classdef fixedStress < preconditioner
          obj.FlowPrec.setBlockScope(sysInfo, obj.precBlocks(flowBlk));
       end
 
+      % Store whether parent augmentation outside this preconditioner is nonlinear
+      function setParentAugmentationNonlinear(obj, isNonLin)
+         obj.isParentAugmentationNonlinear = logical(isNonLin);
+      end
+
+      % Return local mechanics blocks eligible for Ruiz freezing when mechanics remains linear
+      function blocks = getFreezeBlocks(obj)
+         if obj.isMechLinear() && obj.isMechLinearOld
+            blocks = obj.getPhysicsBlocks("displacements");
+         else
+            blocks = [];
+         end
+      end
+
       % Scale the system matrix and RHS to rate form
       function [A, b] = scaleSystem(obj, A, b)
          dt = obj.solutionScheme.dt;
-         flowRows = obj.getVarBlocks(["pressure", "saturation"]);
+         flowRows = obj.precBlocks(obj.getVarBlocks(["pressure", "saturation"]));
 
          % Scale flow rows of matrix A by 1/dt
          for r = flowRows
@@ -172,7 +173,7 @@ classdef fixedStress < preconditioner
 
    methods (Access = private)
 
-      function x = ApplyLeftCPR(obj, b, n1, Afu)
+      function x = applyLeftMultLower(obj, b, n1, Afu)
          bu = b(1:n1);
          bf = b(n1+1:end);
 
@@ -190,7 +191,7 @@ classdef fixedStress < preconditioner
          x = [zu; zf];
       end
 
-      function x = ApplyLeftAMG(obj, b, n1, B1)
+      function x = ApplyLeftUpper(obj, b, n1, B1)
          % Apply AMG for fluid part (approximate Schur complement)
          x2 = obj.FlowPrec.Apply_L(b(n1+1:end));
 
@@ -214,9 +215,10 @@ classdef fixedStress < preconditioner
          domains = obj.getVarBlocks("displacements");
          interfaces = intersect(obj.getPhysicsBlocks("displacements"),obj.getKindBlocks("interface"));
 
-         % if obj.isParentAugmentationNonlinear
-         %    return;
-         % end
+         if obj.isParentAugmentationNonlinear
+            isLin = false;
+            return;
+         end
 
          % Loop over the interfaces
          for i = interfaces
@@ -239,8 +241,12 @@ classdef fixedStress < preconditioner
             mSolver = dom.getPhysicsSolver(obj.blockInfo(d).solverType);
             
             % Ask if it is currently linear
-            isLin = mSolver.getMechSolver().isLinear();
-            
+            if isa(mSolver,"Poromechanics")
+               isLin = mSolver.isLinear();
+            else
+               isLin = mSolver.getMechSolver().isLinear();
+            end
+
             % Fast exit if false
             if isLin == false
                return;

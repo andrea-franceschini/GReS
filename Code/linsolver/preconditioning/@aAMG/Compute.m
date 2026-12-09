@@ -3,30 +3,21 @@ function A = Compute(obj,A,symm,varargin)
    
    % Correct if symm is a matrix
    symm = isequal(sum(diag(symm)), size(symm,1));
-   
-   % Check inputs are correct 
-   if nargin < 4 || isempty(varargin{1})
-      TV0 = obj.getBlockTestSpace(obj.model);
-   else
-      % Get the test space
-      TV0 = varargin{1};
-   end
 
    if iscell(A)
-      % Ruiz is done only here as it is entered only if the problem to be
-      % solved is a single physics using amg as a preconditioner. In the
-      % other cases is handled in the block preconditioners
-
-      % Compute and apply Ruiz diagonal scaling if requested
+      % Apply Ruiz diagonal scaling if owned at this level, then assemble sparse matrix
       A = obj.Ruiz.Compute(A);
-      TV0 = obj.Ruiz.scaleTestSpace(TV0);
-
-      % Convert the matrix to sparse double
       A = cell2matrix(A);
    end
 
-   % Extract assembled numeric test space matrix for cpt_aspAMG
-   TV0 = preconditioner.extractTestSpaceMatrix(TV0);
+   % Use caller-provided test space (e.g. growing) or build and scale locally
+   if nargin >= 4 && ~isempty(varargin{1})
+      TV0 = varargin{1};
+   else
+      TV0 = obj.getBlockTestSpace(obj.model);
+      TV0 = obj.Ruiz.scaleTestSpace(TV0);
+   end
+   TV0 = aAMG.extractTestSpaceMatrix(TV0);
 
    obj.params.symm = symm;
    obj.PrecSym = symm;

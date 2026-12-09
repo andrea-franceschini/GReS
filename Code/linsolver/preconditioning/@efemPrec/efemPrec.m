@@ -90,6 +90,11 @@ classdef efemPrec < preconditioner
          obj.FSAI.setBlockScope(sysInfo, obj.precBlocks(jBlk));
       end
 
+      % Delegate system rate scaling to inner mechanics preconditioner
+      function [A, b] = scaleSystem(obj, A, b)
+         [A, b] = obj.innerPrec.scaleSystem(A, b);
+      end
+
       % Build timing tree including inner mechanics preconditioner and jump FSAI
       function node = getTimingTree(obj, label)
          if nargin < 2

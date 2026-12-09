@@ -122,6 +122,11 @@ classdef growing < preconditioner
          obj.AMG = aAMG(debugflag,model,simparams,physname);
       end
 
+      % Delegate system rate scaling to inner AMG
+      function [A, b] = scaleSystem(obj, A, b)
+         [A, b] = obj.AMG.scaleSystem(A, b);
+      end
+
       % Build timing tree including inner AMG
       function node = getTimingTree(obj, label)
          if nargin < 2

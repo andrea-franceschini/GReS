@@ -22,6 +22,9 @@ classdef RuizScaling < handle
 
       % Convergence tolerance
       tol = 1e-3
+
+      % True when scaling factors are inherited from a parent preconditioner
+      isExternal = false
    end
 
    properties (Access = public)
@@ -51,7 +54,7 @@ classdef RuizScaling < handle
             A
             opts.freezeBlocks = []
          end
-         if ~obj.scalingFlag
+         if ~obj.scalingFlag || obj.isExternal
             Abal = A;
             return;
          end
@@ -68,7 +71,7 @@ classdef RuizScaling < handle
 
       % Scale a block-cell matrix using stored diagonal factors: D_i * A_{ij} * D_j'
       function Abal = scaleCellMat(obj, A)
-         if ~obj.scalingFlag
+         if ~obj.scalingFlag || obj.isExternal
             Abal = A;
             return;
          end
@@ -90,7 +93,7 @@ classdef RuizScaling < handle
       %   scaleSparseMat(obj, A, iblock)         -> D_i * A * D_i'
       %   scaleSparseMat(obj, A, iblock, jblock) -> D_i * A * D_j'
       function Abal = scaleSparseMat(obj, A, iblock, jblock)
-         if ~obj.scalingFlag
+         if ~obj.scalingFlag || obj.isExternal
             Abal = A;
             return;
          end
@@ -169,6 +172,17 @@ classdef RuizScaling < handle
             if ~isempty(TV0(b).TV) && ~isempty(obj.D{b})
                TV0(b).TV = TV0(b).TV ./ obj.D{b};
             end
+         end
+      end
+
+      % Return a read-only external RuizScaling sliced to the requested block indices
+      function sub = slice(obj, idx)
+         sub = RuizScaling(obj.verb, obj.maxit, obj.tol);
+         sub.scalingFlag = obj.scalingFlag;
+         sub.isExternal = true;
+         if obj.scalingFlag && ~isempty(obj.D)
+            sub.D = reshape(obj.D(idx), [], 1);
+            sub.fullD = vertcat(sub.D{:});
          end
       end
    end

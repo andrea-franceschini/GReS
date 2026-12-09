@@ -10,17 +10,8 @@ function A = Compute(obj,A,~,varargin)
    pBlk = obj.getVarBlocks("pressure");
    sBlk = obj.getVarBlocks("saturation");
 
-   % Get or compute the test space
-   if nargin >= 4 && ~isempty(varargin{1})
-      TV0 = varargin{1};
-   else
-      TV0 = obj.getBlockTestSpace(obj.model);
-   end
-   
-   % Compute and apply Ruiz diagonal scaling if requested
+   % Compute and apply Ruiz diagonal scaling if owned at this level
    A = obj.Ruiz.Compute(A);
-   TV0 = obj.Ruiz.scaleTestSpace(TV0);
-   TV0 = TV0(pBlk);
    
    % Extract block matrices and assembled sparse matrix
    Asp = A{pBlk, pBlk};
@@ -53,9 +44,10 @@ function A = Compute(obj,A,~,varargin)
    % Multiphase pressure operator with upwinded mobilities is non-symmetric
    symAp = false;
    
-   % Compute AMG for decoupled pressure equation
+   % Propagate sliced Ruiz scaling and compute AMG for decoupled pressure equation
+   obj.AMGP.Ruiz = obj.Ruiz.slice(pBlk);
    tIn = tic;
-   obj.AMGP.Compute(Ap, symAp, TV0);
+   obj.AMGP.Compute(Ap, symAp);
    tAmg = toc(tIn);
    
    % Compute smoother for full system (cell-interleaved as in White et al. 2019)

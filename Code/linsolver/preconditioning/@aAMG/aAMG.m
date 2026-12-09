@@ -52,6 +52,9 @@ classdef aAMG < preconditioner
    properties (Access = private)
       % Base AMG left-preconditioner handle (unwrapped by SAM)
       baseApply_L = []
+
+      % Cached unscaled test space struct array matching blockInfo
+      testSpace = struct([])
    end
 
    methods (Access = public)
@@ -199,6 +202,42 @@ classdef aAMG < preconditioner
          fprintf('-------------------------------------------------------------------\n\n');
       end
 
+      % Retrieve or compute cached unscaled test space struct array
+      function TV0 = getBlockTestSpace(obj, model)
+         if isempty(obj.testSpace)
+            obj.testSpace = obj.buildTestSpace(model);
+         end
+         TV0 = obj.testSpace;
+      end
+
+      % Build test space struct array for owned diagonal blocks
+      function TV0 = buildTestSpace(obj, model)
+         nBlk = numel(obj.blockInfo);
+         TV0 = struct('TV', cell(1, nBlk), ...
+                      'varName', cell(1, nBlk), ...
+                      'domainId', cell(1, nBlk));
+
+         % Loop over all blocks of the matrix to check if the test space is
+         % to be constructed
+         for b = 1:nBlk
+            blk = obj.blockInfo(b);
+            TV0(b).varName = blk.varName;
+            TV0(b).domainId = blk.domainId;
+
+            % Interface, no Test space
+            if blk.kind == "interface"
+               TV0(b).TV = [];
+            % Displacements, create rigid body modes
+            elseif blk.varName == "displacements"
+               TV0(b).TV = mk_rbm_3d(model.domains(blk.domainId(1)).grid.coordinates);
+            % Fluxes, vector of ones is sufficient (will then improve as
+            % default)
+            else
+               TV0(b).TV = ones(blk.nDof, 1);
+            end
+         end
+      end
+
    end
 
    methods (Access = private)
@@ -229,6 +268,24 @@ classdef aAMG < preconditioner
                        'lowRank', T_LowRank, ...
                        'total', totalTime);
          obj.buildTimes(end+1) = tRec;
+      end
+   end
+
+   methods (Static)
+      % Extract assembled numeric test space matrix from TV0 struct or matrix
+      function matTV = extractTestSpaceMatrix(TV0)
+         if isempty(TV0)
+            matTV = [];
+         elseif isstruct(TV0)
+            validTV = {TV0(~cellfun(@isempty, {TV0.TV})).TV};
+            if isempty(validTV)
+               matTV = [];
+            else
+               matTV = vertcat(validTV{:});
+            end
+         else
+            matTV = TV0;
+         end
       end
    end
 end
