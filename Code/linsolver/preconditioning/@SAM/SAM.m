@@ -133,16 +133,8 @@ classdef SAM < preconditioner
 
       % Apply the left preconditioner
       function x = ApplyLeft(obj, b, varargin)
-         if nargin < 4
-            error('Not enough arguments for SAM apply Left');
-         end
          baseApply = varargin{1};
          position = varargin{2};
-
-         % Sanity check
-         if isempty(obj.N)
-            error('SAM needs to be non empty');
-         end
 
          if strcmpi(position,'left')
             x = obj.ApplySAMLeft(b, baseApply);

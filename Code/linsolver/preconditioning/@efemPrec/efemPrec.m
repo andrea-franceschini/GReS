@@ -33,7 +33,7 @@ classdef efemPrec < preconditioner
          obj.FSAI.Compute(A22, symm);
          
          % Compute reverse Schur complement of A11
-         invC = obj.FSAI.Apply_L;
+         invC = @(x) obj.FSAI.Prec.right * (obj.FSAI.Prec.left * x);
          B1 = A{uBlk,jBlk};
          B2 = A{jBlk,uBlk};
       

@@ -29,7 +29,7 @@ function [A] = Compute(obj,A,symMat,varargin)
    tIn = tic;
    obj.FSAI.Compute(A{jBlk,jBlk}, symMat(jBlk,jBlk));
    tFsai = toc(tIn);
-   invC = obj.FSAI.Apply_L;
+   invC = @(x) obj.FSAI.Prec.right * (obj.FSAI.Prec.left * x);
 
    % Compute reverse Schur complement of mechanics block
    S = A{uBlk,uBlk} - A{uBlk,jBlk}*invC(A{jBlk,uBlk});

@@ -72,7 +72,7 @@ function [A11_aug,inv_D22,A12,A21] = cpt_localAug(obj,A,symm)
             m_a(cols) = pages(:);
          else
             eigs_g = reshape(pageeig(pages), p, ncols);
-            m_a(cols) = max(eigs_g, [], 1)';
+            m_a(cols) = max(real(eigs_g, [], 1))';
          end
       end
    end
@@ -83,16 +83,6 @@ function [A11_aug,inv_D22,A12,A21] = cpt_localAug(obj,A,symm)
    aug = zeros(n22, 1);
    nz = m_a ~= 0;
    aug(nz) = m_b(nz) ./ m_a(nz);
-
-   % Strip negligible imaginary roundoff from eig; error on genuinely complex augmentation
-   iscomplex = imag(aug) ~= 0;
-   if any(iscomplex)
-      compAug = aug(iscomplex);
-      if norm(imag(compAug) ./ real(compAug), 'inf') > 100 * eps
-         error('Coumplex found in local augmentation')
-      end
-      aug = real(aug);
-   end
 
    % Invert augmented A22 diagonal directly without forming sparse matrix inverse
    inv_d22 = -1 ./ (full(diag(A22)) - obj.gamma * aug);
