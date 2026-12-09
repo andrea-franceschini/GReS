@@ -57,7 +57,7 @@ for i = 1:length(nn)
    solver.simulationLoop();
 
    % Get the time needed for the solve step
-   linsolverTime(1,i) = solver.linsolver.aTimeSolve;
+   linsolverTime(1,i) = solver.linsolver.getTotalTime();
 
 end
 
@@ -99,7 +99,7 @@ for i = 1:length(nn)
    solver.simulationLoop();
 
    % Get the time needed for the solve step and the preconditioner computation time
-   linsolverTime(2,i) = solver.linsolver.aTimeComp+solver.linsolver.aTimeSolve;
+   linsolverTime(2,i) = solver.linsolver.getTotalTime();
 
 end
 
@@ -155,7 +155,7 @@ for i = 1:length(nn)
    solver.simulationLoop();
 
    % Get the time needed for the solve step 
-   linsolverTime(1,i) = solver.linsolver.aTimeSolve;
+   linsolverTime(1,i) = solver.linsolver.getTotalTime();
 
 end
 
@@ -195,7 +195,7 @@ for i = 1:length(nn)
    solver.simulationLoop();
 
    % Get the time needed for the solve step and the preconditioner computation time
-   linsolverTime(2,i) = solver.linsolver.aTimeComp+solver.linsolver.aTimeSolve;
+   linsolverTime(2,i) = solver.linsolver.getTotalTime();
 
 end
 

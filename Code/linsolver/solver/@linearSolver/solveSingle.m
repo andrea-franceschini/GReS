@@ -321,9 +321,9 @@ function [stats, relres, iter, resvec] = packageStats(lin, x, flag, Amat_unscale
    resvec = getFieldOr(lin.params, 'resvec', []);
 
    % Extract setup and solve timings from solver history records
-   precTime  = getLastOr(lin.precCompLin, 0);
-   solveTime = getLastOr(lin.solveTLin, 0);
-   scaledTol = getLastOr(lin.scaledTolLin, []);
+   precTime  = getLastOr(lin.stats.precCompLin, 0);
+   solveTime = getLastOr(lin.stats.solveTLin, 0);
+   scaledTol = getLastOr(lin.stats.scaledTolLin, []);
 
    % Identify active solver and preconditioner labels for reporting.
    % For direct solves, backslash handles factorization directly without preconditioner.
