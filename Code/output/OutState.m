@@ -66,18 +66,27 @@ classdef OutState < matlab.mixin.Copyable
 
 
 
-    function writeVTKfile(obj,block,vtuName,grid,time,pointDataCells,cellDataCells,pointDataBoundary,cellDataBoundary,varargin)
+    function dataset = writeVTKfile(obj,block,vtuName,grid,time,pointDataCells,cellDataCells,pointDataBoundary,cellDataBoundary,varargin)
 
       % block: the xml block of the vtm file in which we write the vtu dataset
       % data struct: struct array with fields 'name' and 'data'
+      % Optional arguments are the output index and the VTM display label.
       if ~isempty(varargin)
         tID = varargin{1};
       else
         tID = obj.timeID;
       end
 
+      datasetLabel = vtuName;
+      if numel(varargin) >= 2
+        datasetLabel = varargin{2};
+      end
+
       vtmName = sprintf('output_%5.5i/%s',tID,vtuName);
       outName = sprintf('%s/%s.vtu',obj.vtkFileName,vtmName);
+      if isfile(outName)
+        error('GReS:DuplicateVTUFile','VTU file already written for this output: %s',outName);
+      end
 
       % call mex vtk writer
       if ~all(isempty([cellDataCells; pointDataCells]))
@@ -98,7 +107,7 @@ classdef OutState < matlab.mixin.Copyable
 
       % write dataset to vtm block
       dataset = obj.vtkFile.createElement('DataSet');
-      dataset.setAttribute('name', vtuName);
+      dataset.setAttribute('name', datasetLabel);
       dataset.setAttribute('file', sprintf('%s.vtu',vtmName));
       % append dataset to vtm block
       block.appendChild(dataset);

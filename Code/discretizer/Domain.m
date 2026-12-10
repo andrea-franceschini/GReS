@@ -379,6 +379,12 @@ classdef Domain < handle
       % write results to VTKoutput
 
       obj.vtmBlock = obj.outstate.vtkFile.createElement('Block');
+      fileStem = sprintf('Domain_%d',obj.id);
+      blockName = string(obj.name);
+      if blockName == "Domain_" || strlength(blockName) == 0
+        blockName = fileStem;
+      end
+      obj.vtmBlock.setAttribute('name',char(blockName));
 
       cellData3D = struct('name', [], 'data', []);
       pointData3D = struct('name', [], 'data', []);
@@ -393,8 +399,12 @@ classdef Domain < handle
       cellData3D = OutState.printMeshData(obj.grid,cellData3D);
 
       % write dataset to vtmBlock
-      obj.outstate.writeVTKfile(obj.vtmBlock,obj.getOutName(),obj.grid,...
-        time, pointData3D, cellData3D, [], []);
+      firstChild = obj.vtmBlock.getFirstChild();
+      volume = obj.outstate.writeVTKfile(obj.vtmBlock,fileStem,obj.grid,...
+        time, pointData3D, cellData3D, [], [], obj.outstate.timeID, 'Volume');
+      if ~isempty(firstChild)
+        obj.vtmBlock.insertBefore(volume,firstChild);
+      end
 
       out = obj.vtmBlock;
 

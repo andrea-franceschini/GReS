@@ -450,8 +450,10 @@ classdef EmbeddedFractureMechanics < PhysicsSolver
       cellStr(3).data=double(obj.activeSet.curr);
       cellStr(4).name='jumpSlip';
       cellStr(4).data=[jumpDiff(2:3:end),jumpDiff(3:3:end)];
-      obj.domain.outstate.writeVTKfile(obj.domain.vtmBlock,'EmbeddedFractures', ...
-        obj.fractureMesh,time,[],cellStr,[],[]);
+      output = obj.domain.outstate;
+      fileStem = sprintf('Domain_%d_EmbeddedFractures',obj.domain.id);
+      output.writeVTKfile(obj.domain.vtmBlock,fileStem, ...
+        obj.fractureMesh,time,[],cellStr,[],[],output.timeID,'Embedded fractures');
     end
   end
 

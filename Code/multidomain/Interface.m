@@ -181,6 +181,12 @@ classdef Interface < handle
 
     function block = writeVTK(obj,fac,time)
       obj.vtmBlock = obj.outstate.vtkFile.createElement('Block');
+      fileStem = sprintf('Interface_%d',obj.id);
+      blockName = string(obj.name);
+      if blockName == "Interface_" || strlength(blockName) == 0
+        blockName = fileStem;
+      end
+      obj.vtmBlock.setAttribute('name',char(blockName));
       cellData = struct('name', [], 'data', []);
       pointData = struct('name', [], 'data', []);
 
@@ -191,8 +197,8 @@ classdef Interface < handle
       end
 
       cellData = OutState.printMeshData(obj.grid,cellData);
-      obj.outstate.writeVTKfile(obj.vtmBlock,getOutName(obj),...
-        obj.grid,time,pointData,cellData,[],[]);
+      obj.outstate.writeVTKfile(obj.vtmBlock,fileStem,...
+        obj.grid,time,pointData,cellData,[],[],obj.outstate.timeID,'Mortar mesh');
       block = obj.vtmBlock;
     end
 
