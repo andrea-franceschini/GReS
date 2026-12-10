@@ -54,7 +54,7 @@ function [x,flag] = SolveLin(obj,A,b,time,nonlinIter)
    [A] = fixPattern(A);
    
    % Check if this step is linear to use maximum resolution needed
-   isLinear = getIsLinear(obj.model);
+   isLinear = linearSolver.areBlocksLinear(obj.model, obj.systemInfo.blocks);
 
    % Save a backup for the inputs
    backupA = A;

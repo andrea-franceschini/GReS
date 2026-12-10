@@ -41,9 +41,11 @@ classdef (Abstract) PhysicsSolver < handle
     function obj = PhysicsSolver(domain)
 
       % inputStruct: struct with additional solver-specific parameters
-      obj.domain = domain;
-      obj.simparams = domain.simparams;
-      obj.grid = domain.grid;
+      if nargin > 0
+        obj.domain = domain;
+        obj.simparams = domain.simparams;
+        obj.grid = domain.grid;
+      end
 
     end
   end
@@ -71,12 +73,9 @@ classdef (Abstract) PhysicsSolver < handle
 
     % write history to MAT-file
     values = writeSolution(obj,interpolationFactor);
-  end
 
-  methods (Abstract, Static)
     % get the list of variable fields affected by the solver
-
-    getField();
+    getField(obj);
   end
 
 
@@ -270,6 +269,11 @@ classdef (Abstract) PhysicsSolver < handle
     function out = isLinear(obj)
       out = false;
       % optional solver query to know if a solver is symmetric or not
+    end
+
+    function sub = getSubSolvers(~)
+      % Return direct child PhysicsSolver instances (empty for leaf solvers)
+      sub = {};
     end
 
   end

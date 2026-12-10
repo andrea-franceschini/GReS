@@ -130,7 +130,7 @@ classdef EmbeddedFractureMechanics < PhysicsSolver
       n1 = nDim^2 * sum(cells.numVerts(frac.cutCells));
       nFracPerCell = cellfun(@numel,c2f);
       n2 = nDim^2 * sum(nFracPerCell.^2,"all");
-      nDofU = dofm.getNumbDoF(Poromechanics.getField());
+      nDofU = dofm.getNumbDoF(obj.mechSolver.getField());
       nDofW = dofm.getNumbDoF(obj.fldFrac);
       asbKuu = assembler(n,nDofU,nDofU);
       asbKuw = assembler(n1,nDofU,nDofW);
@@ -454,6 +454,14 @@ classdef EmbeddedFractureMechanics < PhysicsSolver
       fileStem = sprintf('Domain_%d_EmbeddedFractures',obj.domain.id);
       output.writeVTKfile(obj.domain.vtmBlock,fileStem, ...
         obj.fractureMesh,time,[],cellStr,[],[],output.timeID,'Embedded fractures');
+    end
+
+    function out = getField(obj)
+      out = [obj.mechSolver.getField(), "fractureJump"];
+    end
+
+    function sub = getSubSolvers(obj)
+      sub = {obj.mechSolver};
     end
   end
 
@@ -938,10 +946,6 @@ classdef EmbeddedFractureMechanics < PhysicsSolver
       vSym = reshape(v,9,1,[]);
       vSym = vSym([1 5 9 8 7 4],:,:);
       vSym(1:3,:,:) = 0.5*vSym(1:3,:,:);
-    end
-
-    function out = getField()
-      out = [Poromechanics.getField(), "fractureJump"];
     end
   end
 end

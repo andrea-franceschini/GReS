@@ -161,10 +161,6 @@ classdef MultiphasePoromechanics < BiotFullyCoupled
 
   methods (Static)
 
-    function out = getField()
-      out = [Poromechanics.getField(), TwoPhaseFlow.getField()];
-    end
-
     function out = isSymmetric()
       out = false;
     end

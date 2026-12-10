@@ -584,6 +584,10 @@ classdef Poromechanics < PhysicsSolver
 
     end
 
+    function out = getField(~)
+      out = "displacements";
+    end
+
   end
 
   methods (Access=private)
@@ -755,10 +759,6 @@ classdef Poromechanics < PhysicsSolver
       Ks = Ks.*reshape(dJW,1,1,ng,nC);
       Kloc = sum(Ks,3);
       Kloc = squeeze(Kloc);
-    end
-
-    function out = getField()
-      out = "displacements";
     end
 
   end

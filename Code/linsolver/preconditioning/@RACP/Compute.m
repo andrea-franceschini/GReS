@@ -18,7 +18,8 @@ function A = Compute(obj,A,symMat,varargin)
 
    % Propagate interface nonlinearity, freeze recyclable blocks, and apply Ruiz scaling
    A = obj.applyRuizWithFreeze(A, obj.innerPrec, idxMain, idxSupp, ...
-      @(mf, aux) obj.coupledInterfaces(mf, aux), @(aux) obj.areInterfacesLinear(aux));
+      @(mf, aux) obj.coupledInterfaces(mf, aux), ...
+      @(aux) linearSolver.areBlocksLinear(obj.model, obj.blockInfo(aux)));
 
    % Condense only saddle-point interfaces into block K+1, keeping variable blocks separate
    A = obj.condenseDomains(A);

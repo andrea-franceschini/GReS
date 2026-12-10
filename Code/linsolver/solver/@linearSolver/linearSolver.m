@@ -265,6 +265,21 @@ classdef linearSolver < handle
       % Inspect system matrix structure from model
       info = describeSystem(model, verbose);
 
+      % Check whether all solvers and interfaces owning the specified blocks are linear
+      isLin = areBlocksLinear(model, blocks);
+
+      % Recursively collect solver instances matching className in a solver tree
+      function found = findSolvers(solvObj, className)
+         found = {};
+         if isa(solvObj, className)
+            found = {solvObj};
+         end
+         sub = solvObj.getSubSolvers();
+         for k = 1:numel(sub)
+            found = [found, linearSolver.findSolvers(sub{k}, className)]; %#ok<AGROW>
+         end
+      end
+
       % Apply block permutation to systemInfo
       function info = applyPermutation(info, pBlk)
          pBlk = reshape(pBlk, 1, []);
