@@ -275,14 +275,15 @@ classdef gresUITest < matlab.unittest.TestCase
     end
 
     function testLoadUserXmlAndMultiDomainRoundTrip(testCase)
-      userXml = fullfile(gres_root(), 'Tests', 'testUI', 'problem.xml');
+      userXml = fullfile(gres_root(), 'Tests', 'DeepAquifer', 'Input', 'subDomains.xml');
       testCase.verifyTrue(isfile(userXml));
       appUser = gresUI('Visible', false);
       cleanupUser = onCleanup(@() delete(appUser));
       appUser.loadXmlFile(userXml);
       cfgUser = appUser.collectConfiguration();
-      testCase.verifyEqual(cfgUser.domains(1).solver.name, "Poromechanics");
-      testCase.verifyEqual(cfgUser.domains(1).boundaryConditions(1).params.components, "x,y,z");
+      testCase.verifyEqual(cfgUser.domains(1).solver.name, "BiotFullyCoupled");
+      testCase.verifyEqual(cfgUser.domains(1).boundaryConditions(3).params.components, "x,y,z");
+      testCase.verifyEqual(cfgUser.simParams.End, 8, 'AbsTol', 1e-12);
 
       tmpDir = tempname;
       mkdir(tmpDir);
