@@ -113,20 +113,17 @@ classdef EvolvingGrid < SolutionScheme
       assert(obj.nDom == 1,"Only one domain is admitted when using EvolvingGrid");
     end
     
+    % Sets the linear solver
     function setLinearSolver(obj,varargin)
-      % Sets the linear solver and checks for eventual user input parameters
-      if isempty(varargin)
-        physname = [];
-      else
-        % check if the user provided the physics
-        physname = varargin{1};
-      end
-
-      solv = obj.domains.solverNames;
-      obj.physics = obj.domains.getPhysicsSolver(solv);
-      obj.field = obj.physics.getField;
-
+       if isempty(varargin)
+          physname = [];
+       else
+          % check if the user provided the physics
+          physname = varargin{1};
+       end
+       
       obj.linsolver = linearSolver(obj,physname);
+      
     end
 
     function manageNextTimeStep(obj,flConv)

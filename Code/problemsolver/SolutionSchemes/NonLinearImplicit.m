@@ -104,14 +104,18 @@ classdef NonLinearImplicit < SolutionScheme
   methods (Access = protected)
 
 
-    function setLinearSolver(obj,varargin)
+      % Sets the linear solver
+      function setLinearSolver(obj,varargin)
+         if isempty(varargin)
+            physname = [];
+         else
+            % check if the user provided the physics
+            physname = varargin{1};
+         end
 
-      % The Chronos preconditioners still require scheme-owned domains.
-      options = struct('useMatlab',true);
-      context = struct('simparams',struct('linSolverParams',options));
-      obj.linsolver = linearSolver(context,[]);
+         obj.linsolver = linearSolver(obj,physname);
 
-    end
+      end
 
 
     function out = computeRhsNorm(obj)

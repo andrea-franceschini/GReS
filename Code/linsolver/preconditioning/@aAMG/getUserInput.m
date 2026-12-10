@@ -3,19 +3,13 @@ function [params] = getUserInput(obj,params,usrInput)
    input = [];
    
    % Unpack the fields and select the correct one
-   if ~isempty(obj.phys) && obj.phys == 0
+   if obj.phys == 0
       if isfield(usrInput,'Flow')
          input = usrInput.Flow;
-      end
-   elseif ~isempty(obj.phys) && obj.phys >= 1
-      if isfield(usrInput,'Mechanics')
-         input = usrInput.Mechanics;
       end
    else
       if isfield(usrInput,'Mechanics')
          input = usrInput.Mechanics;
-      elseif isfield(usrInput,'Flow')
-         input = usrInput.Flow;
       end
    end
    

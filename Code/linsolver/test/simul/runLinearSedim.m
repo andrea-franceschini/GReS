@@ -23,13 +23,13 @@ solverInput = readInput(file_Solver);
 solverInput.Sedimentation.SedimentMap.file = fullfile(inputDir, 'mapsSedimentation.xml');
 
 % Build spatial discretizer and register sedimentation physics solver
-domain = Discretizer('Materials', mat);
+domain = Domain('Materials', mat);
 domain.addPhysicsSolvers(solverInput);
 
 % Construct evolving grid solution scheme with dummy output utility
 printUtils = OutState();
 solver = EvolvingGrid('simulationparameters', simParam, ...
-                      'domains', domain, ...
+                      'model', Model(domain), ...
                       'output', printUtils, ...
                       'freezeCbAt', 1e-1);
 

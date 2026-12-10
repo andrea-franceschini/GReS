@@ -13,7 +13,7 @@ classdef (Abstract) preconditioner < handle
 %   Typical usage:
 %      % Create subclass instance (e.g., myPrecond) and compute
 %      p = myPrecond();
-%      p.Compute(A,true);
+%      A = p.Compute(A,true);
 %      % Apply preconditioner via p.Apply_L and/or p.Apply_R
 
 
@@ -29,6 +29,25 @@ classdef (Abstract) preconditioner < handle
 
       % Define the positive definiteness of the problem
       posDef = true;
+
+      % Symmetry of the matrix on which the preconditioner has been computed
+      PrecSym = true
+
+      % Physics identifier (0: flow, 1: mechanics, 1.1: contact, []: composite)
+      phys = []
+
+      % Global diagonal block indices owned by this preconditioner (1..nBlocks)
+      precBlocks = []
+
+      % Diagonal block metadata slice matching precBlocks (from describeSystem)
+      blockInfo = struct([])
+
+      % Cached unscaled test space struct array matching blockInfo
+      testSpace = struct([])
+
+      % Preconditioner self/inner setup time histories
+      tSelfHist = []
+      tInnerHist = []
    end
 
    properties (Access = public)
@@ -39,12 +58,6 @@ classdef (Abstract) preconditioner < handle
    methods (Abstract)
       % Function to compute the preconditioner
       A = Compute(obj,A,sym,varargin)
-
-      % Getter for the function handle to apply the left preconditioner
-      x = ApplyLeft(obj,b,varargin)
-
-      % Getter for the function handle to apply the right preconditioner
-      x = ApplyRight(obj,b,varargin)
    end
    
    methods
@@ -87,6 +100,144 @@ classdef (Abstract) preconditioner < handle
       % Scale the system matrix and RHS before linear solve (default: do nothing)
       function [A, b] = scaleSystem(obj, A, b)
 
+      end
+
+      % Return recomputation-specific setup time (default: wall-clock setup time)
+      function t = getRecomputeSetupTime(~, defaultTSetup)
+         t = defaultTSetup;
+      end
+
+      % Set diagonal block scope from systemInfo
+      function setBlockScope(obj, sysInfo, blockIds)
+         obj.precBlocks = reshape(blockIds, 1, []);
+         obj.blockInfo = sysInfo.blocks(obj.precBlocks);
+      end
+
+      % Get local indices matching kind ("variable" or "interface")
+      function idx = getKindBlocks(obj, kind)
+         idx = find([obj.blockInfo.kind] == kind);
+      end
+
+      % Get local indices matching variable names
+      function idx = getVarBlocks(obj, varNames)
+         idx = find([obj.blockInfo.kind] == "variable" & ismember([obj.blockInfo.varName], varNames));
+      end
+
+      % Get local indices matching physics/variable names across variables and interfaces
+      function idx = getPhysicsBlocks(obj, varNames)
+         idx = find(ismember([obj.blockInfo.varName], varNames));
+      end
+
+      % Set sub-preconditioners (no-op default for leaf preconditioners)
+      function setSubPrecs(obj, varargin)
+
+      end
+
+      % Return inner SAM object if supported by this preconditioner tree
+      function sam = getSAM(~)
+         sam = [];
+      end
+
+      % Top-down hook to compute/update inner SAM on the reduced operator
+      function computeSAM(~, ~, ~, ~)
+
+      end
+
+      % Top-down hook to clear inner SAM state on symmetric steps
+      function clearSAM(~)
+
+      end
+
+      % Record self vs. inner setup time for the current preconditioner build
+      function recordSetupTime(obj, tSelf, tInner)
+         obj.tSelfHist(end + 1) = tSelf;
+         obj.tInnerHist(end + 1) = tInner;
+      end
+
+      % Build recursive timing breakdown tree for printStats
+      function node = getTimingTree(obj, label)
+         if nargin < 2 || isempty(label)
+            label = class(obj);
+         end
+         avgSelf = preconditioner.meanOrZero(obj.tSelfHist);
+         avgInner = preconditioner.meanOrZero(obj.tInnerHist);
+         node = struct('name', char(label), ...
+                       'count', numel(obj.tSelfHist), ...
+                       'avgSelf', avgSelf, ...
+                       'avgInner', avgInner, ...
+                       'avgTotal', avgSelf + avgInner);
+         node.children = struct('name', {}, 'count', {}, 'avgSelf', {}, ...
+                                'avgInner', {}, 'avgTotal', {}, 'children', {});
+      end
+
+      % Determine adaptive block ordering for activeBlockIds
+      function blockOrder = getBlockOrdering(obj, blocks, activeBlockIds)
+         % Default for leaf preconditioners (aAMG, aFSAI, direct):
+         % Retains activeBlockIds in their natural domain sequence.
+         blockOrder = activeBlockIds;
+      end
+
+      % Retrieve or compute cached unscaled test space struct array
+      function TV0 = getBlockTestSpace(obj, model)
+         if isempty(obj.testSpace)
+            obj.testSpace = obj.buildTestSpace(model);
+         end
+         TV0 = obj.testSpace;
+      end
+
+      % Build test space struct array for owned diagonal blocks
+      function TV0 = buildTestSpace(obj, model)
+         nBlk = numel(obj.blockInfo);
+         TV0 = struct('TV', cell(1, nBlk), ...
+                      'varName', cell(1, nBlk), ...
+                      'domainId', cell(1, nBlk));
+
+         % Loop over all blocks of the matrix to check if the test space is
+         % to be constructed
+         for b = 1:nBlk
+            blk = obj.blockInfo(b);
+            TV0(b).varName = blk.varName;
+            TV0(b).domainId = blk.domainId;
+
+            % Interface, no Test space
+            if blk.kind == "interface"
+               TV0(b).TV = [];
+            % Displacements, create rigid body modes
+            elseif blk.varName == "displacements"
+               TV0(b).TV = mk_rbm_3d(model.domains(blk.domainId(1)).grid.coordinates);
+            % Fluxes, vector of ones is sufficient (will then improve as
+            % default)
+            else
+               TV0(b).TV = ones(blk.nDof, 1);
+            end
+         end
+      end
+   end
+
+   methods (Static)
+      % Return mean of vector or 0 when empty
+      function m = meanOrZero(v)
+         if isempty(v)
+            m = 0;
+         else
+            m = mean(v);
+         end
+      end
+
+      % Extract assembled numeric test space matrix from TV0 struct or matrix
+      function matTV = extractTestSpaceMatrix(TV0)
+         if isempty(TV0)
+            matTV = [];
+         elseif isstruct(TV0)
+            validTV = {TV0(~cellfun(@isempty, {TV0.TV})).TV};
+            if isempty(validTV)
+               matTV = [];
+            else
+               matTV = vertcat(validTV{:});
+            end
+         else
+            matTV = TV0;
+         end
       end
    end
 end

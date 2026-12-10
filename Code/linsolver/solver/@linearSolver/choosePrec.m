@@ -1,40 +1,45 @@
-function [Prec,ChronosFlag,scalingFlag] = choosePrec(obj,debugflag,generalsolver,physname)
+function [Prec,ChronosFlag,scalingFlag] = choosePrec(obj,debugflag,model,simparams,physname)
    
    % Initialize the Chronos and scaling flags
    ChronosFlag = false;
    scalingFlag = false;
 
-   % Get the domains
-   domainin = generalsolver.domains;
-   multiDomFlag = (generalsolver.nDom > 1);
+   sys = obj.systemInfo;
+   multiDomFlag = (numel(model.domains) > 1);
 
-   % Check if the problem comes from multiphysics
-   multiPhysFlag = (max(arrayfun(@(x) x.dofm.getNumberOfVariables(), domainin)) > 1);
+   % Check if the problem comes from multiphysics (max number of variables in any single domain > 1)
+   multiPhysFlag = (max(arrayfun(@(x) x.dofm.getNumberOfVariables(), model.domains)) > 1);
 
-   % Early exit with multiphysics multidomain
+   % Check if multiphysics multidomain
    if multiPhysFlag && multiDomFlag
       scalingFlag = true;
-      gresLog().warning(3,'Multiphysics with multidomain not yet supported');
-      Prec = [];
+      order = "racpFirst";
+      if isfield(simparams.linSolverParams, 'multiDomPrecOrder')
+         order = simparams.linSolverParams.multiDomPrecOrder;
+      end
+      Prec = resolvePreconditioner(obj, model, simparams, 1:sys.nBlocks, order);
+      if ~isempty(Prec)
+         ChronosFlag = true;
+      else
+         gresLog().warning(3, 'Multiphysics with multidomain could not be resolved, falling back to MATLAB solver');
+      end
       return;
    end
 
    % Select the physics, check if asked by user directly
    if isempty(physname)
-      physname = arrayfun(@(x) x.dofm.getVariableNames(), domainin, 'UniformOutput', false);
-      physname = [physname{:}];
+      physname = [sys.varBlocks.varName];
    else
       multiPhysFlag = numel(physname) > 1;
    end
 
    % Check if it needs the growing preconditioner
-   solvers = unique(arrayfun(@(x) x.solverNames, domainin));
-   if contains(solvers,"Sedimentation")
+   solvers = [sys.varBlocks.solverType];
+   if any(contains(solvers,"Sedimentation"))
       if ~multiPhysFlag && ~multiDomFlag
-         Prec = growing(debugflag,generalsolver,physname);
+         Prec = growing(debugflag,model,simparams,physname);
          ChronosFlag = true;
-         obj.useSAM = false;
-         obj.SAM = [];
+         obj.useSAM = 'none';
          return;
       else
          gresLog().warning(3,'Multiphysics growth and Multidomain growth not yet supported');
@@ -46,11 +51,11 @@ function [Prec,ChronosFlag,scalingFlag] = choosePrec(obj,debugflag,generalsolver
    % Now choose the correct preconditioner for the correct case
    if(multiPhysFlag && ~multiDomFlag)
       scalingFlag = true;
-      [ChronosFlag,Prec] = obj.chooseMultiPhys(generalsolver,debugflag,physname);
+      [ChronosFlag,Prec] = chooseMultiPhys(obj,model,simparams,debugflag,physname);
    else
       % Keep only the unique one for the single physics
       physname = unique(physname);
 
-      [ChronosFlag,Prec] = obj.chooseSinglePhys(generalsolver,debugflag,physname);
+      [ChronosFlag,Prec] = chooseSinglePhys(obj,model,simparams,debugflag,physname);
    end
 end

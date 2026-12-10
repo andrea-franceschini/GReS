@@ -15,7 +15,6 @@ function [x, stats, flag, relres, iter, resvec] = solveSingle(matFile, varargin)
 %   'ruizFlag'       - Boolean: Ruiz scaling flag
 %   'solverType'     - Solver algorithm ('auto', 'sqmr', 'gmres', 'direct', 'matlab')
 %   'useMatlab'      - Boolean: force MATLAB direct backslash solve [default: false]
-%   'useIterative'   - Boolean: force iterative solver even for small matrices [default: true]
 %   'restart'        - Restart value for GMRES (default: file restart or 100)
 %   'tol'            - Relative convergence tolerance (default: file tol or 1e-6)
 %   'maxit'          - Maximum iterations (default: file maxit or 1000)
@@ -53,7 +52,6 @@ function [x, stats, flag, relres, iter, resvec] = solveSingle(matFile, varargin)
    addParameter(p, 'tol',            getFieldOr(matData, 'tol', 1e-6));
    addParameter(p, 'maxit',          getFieldOr(matData, 'maxit', 1000));
    addParameter(p, 'useMatlab',      false);
-   addParameter(p, 'useIterative',   true);
    addParameter(p, 'rhsFlag',        0);
    addParameter(p, 'verb',           true);
 
@@ -78,7 +76,7 @@ function [x, stats, flag, relres, iter, resvec] = solveSingle(matFile, varargin)
       if opt.rhsFlag == 0
          error('linearSolver:solveSingle: MAT file "%s" must contain "b".', matFile);
       else
-         b = {ones(size(A{1,1},1),1); ones(size(A{1,2},1),1)};
+         b = [];
       end
    else 
       b = matData.b;
@@ -113,15 +111,13 @@ function [x, stats, flag, relres, iter, resvec] = solveSingle(matFile, varargin)
       linParams.useIterative = 1;
       linParams.scalingFlag = opt.ruizFlag;
       linParams.tol = opt.tol;
-      linParams.maxit = opt.maxit;
-      linParams.restart = opt.restart;
    end
 
    % Construct mock simulation context providing domain DOF managers and physics solvers.
    % This allows linearSolver to automatically choose physics-aware preconditioners (CPR,
    % fixedStress, RACP) without duplicating assembly or simulation harness code.
-   mockSolver = buildMockSolver(coordinates, opt.physics, A, dt, opt.tol, linParams, R, props);
-   lin = linearSolver(mockSolver, opt.physics);
+   mockScheme = buildMockSolver(coordinates, opt.physics, A, dt, opt.tol, linParams, R, props);
+   lin = linearSolver(mockScheme, opt.physics);
 
    % Apply explicit user solver and preconditioner overrides
    if ~isDirect
@@ -155,15 +151,6 @@ end
 % =========================================================================
 % Local Helper Functions
 % =========================================================================
-
-% Helper function to extract a struct field or return a default value
-function val = getFieldOr(s, fieldName, defaultVal)
-   if isfield(s, fieldName) && ~isempty(s.(fieldName))
-      val = s.(fieldName);
-   else
-      val = defaultVal;
-   end
-end
 
 % Construct right-hand side vector based on the requested rhsFlag
 function [b_in, b_unscaled] = constructRhs(b_file, Amat, A, rhsFlag)
@@ -200,7 +187,7 @@ end
 
 % Partition flat RHS into a cell array matching block rows of A when multi-physics
 function b_in = partitionRhs(b_unscaled, A)
-   if iscell(A) && size(A, 1) > 1
+   if size(A, 1) > 1
       rowSizes = getBlockRowSizes(A);
       % SolveLin internally negates cell RHS arrays (assuming -residual convention),
       % so we negate here to preserve positive RHS for custom manufactured vectors
@@ -224,21 +211,19 @@ function rowSizes = getBlockRowSizes(A)
    end
 end
 
-% Build a lightweight simulation harness mimicking generalsolver.
+% Build a lightweight simulation harness mimicking SolutionScheme and Model.
 % This provides degrees of freedom, coordinate mappings, and physics solver
 % handles needed by coupled block preconditioners (fixedStress, CPR, RACP)
 % without requiring the full simulation problem or mesh classes.
-function mockSolver = buildMockSolver(coordinates, physics, A, dt, tol, linParams, R, props)
+function mockScheme = buildMockSolver(coordinates, physics, A, dt, tol, linParams, R, props)
 
    % Normalize coordinates into cell array to treat single-domain and
    % multi-domain problems uniformly without nested cell checks
    if ~iscell(coordinates), coordinates = {coordinates}; end
 
    % Derive domain and interface counts from block matrix and coordinates.
-   % Any block rows beyond the number of spatial domains correspond to interface
-   % or Lagrange multiplier constraints (e.g., mortar contact interfaces).
    nDom = numel(coordinates);
-   nInt = max(0, size(A, 1) - nDom);
+   rowSizes = getBlockRowSizes(A);
 
    % Determine variable assignment per domain.
    % In multi-domain single physics (e.g. ["displacements", "displacements"]),
@@ -253,6 +238,9 @@ function mockSolver = buildMockSolver(coordinates, physics, A, dt, tol, linParam
       domPhysics = physStr;
    end
 
+   % Interface blocks are rows beyond the physical domain variables
+   nInt = max(0, size(A, 1) - nDom * nVarsPerDom);
+
    % Construct mock domains with DOF manager interfaces and dummy solvers
    ncFlow = size(A{min(2, size(A, 1)), min(2, size(A, 2))}, 1);
    dom = struct();
@@ -260,12 +248,15 @@ function mockSolver = buildMockSolver(coordinates, physics, A, dt, tol, linParam
       coords_d = coordinates{d};
       nc = max(size(coords_d, 1), size(A{d, d}, 1));
 
+      dom(d).id = d;
       dom(d).grid.coordinates = coords_d;
       dom(d).solverNames = "GenericSolver";
       dom(d).dofm.getNumberOfVariables = @() nVarsPerDom;
       dom(d).dofm.getVariableNames = @() domPhysics;
       dom(d).dofm.getFieldCells = @(name) 1:ncFlow;
-      dom(d).dofm.getNumbDoF = @(name) nc;
+      dom(d).dofm.getNumbDoF = @(name) getMockVarDof(name, domPhysics, d, nVarsPerDom, rowSizes, nc);
+      dom(d).dofm.getVariableId = @(name) find(domPhysics == string(name), 1);
+      dom(d).dofm.isVariable = @(name) any(domPhysics == string(name));
       dom(d).getState = @(name) getMockState(name, props.sw, ncFlow, nc);
 
       % Provide physics solver handles for coupled mechanics and flow relaxation
@@ -273,25 +264,46 @@ function mockSolver = buildMockSolver(coordinates, physics, A, dt, tol, linParam
       dummyFlow = struct('props', struct('wet', struct('density', @(p) props.rhoW), ...
                                          'nwet', struct('density', @(p) props.rhoNW)));
       dummySolver = struct('R', R, 'computeRelaxationMatrix', @() [], 'isLinear', @() true, ...
+                           'getField', @() domPhysics, ...
                            'getMechSolver', @() dummyMech, 'getFlowSolver', @() dummyFlow);
       dom(d).getPhysicsSolver = @(name) dummySolver;
    end
 
-   % Initialize linear interface placeholders for mortar contact blocks
-   interfaces = repmat({struct('isLinear', @() true)}, nInt, 1);
+   % Initialize linear interface placeholders matching Model/Interface/Constraint layout
+   if nInt == 0
+      interfaces = struct([]);
+   else
+      interfaces = struct();
+      for i = 1:nInt
+         intBlock = nDom * nVarsPerDom + i;
+         intDof = rowSizes(intBlock);
+         coupledVar = domPhysics(1);
+         multField = "multiplier_" + coupledVar;
+         mockConstraint = struct('getField', @() multField, ...
+                                 'getCoupledField', @() coupledVar, ...
+                                 'isLinear', @() true);
+         interfaces(i).domains = [dom(1); dom(min(2, nDom))];
+         interfaces(i).dofm.getNumberOfVariables = @() 1;
+         interfaces(i).dofm.getVariableId = @(name) 1;
+         interfaces(i).dofm.getNumbDoF = @(v) intDof;
+         interfaces(i).getConstraintNames = @() "MortarContinuity";
+         interfaces(i).getConstraint = @(name) mockConstraint;
+         interfaces(i).isLinear = @() true;
+      end
+   end
 
-   % Assemble mock solver root structure
-   mockSolver = struct();
-   mockSolver.dt = dt;
-   mockSolver.simparams.relTol = tol;
-   mockSolver.simparams.absTol = 1e-12;
-   mockSolver.simparams.linSolverParams = linParams;
-   mockSolver.nDom = nDom;
-   mockSolver.nInterf = nInt;
-   mockSolver.interfaces = interfaces;
-   mockSolver.domains = dom;
-   mockSolver.iterConfig = 1;
-   mockSolver.iterConfigOld = 1;
+   % Assemble mock Model and SolutionScheme root structure
+   mockModel = struct();
+   mockModel.domains = dom;
+   mockModel.interfaces = interfaces;
+
+   mockScheme = struct();
+   mockScheme.model = mockModel;
+   mockScheme.dt = dt;
+   mockScheme.simparams.relTol = tol;
+   mockScheme.simparams.absTol = 1e-12;
+   mockScheme.simparams.linSolverParams = linParams;
+   mockScheme.iterConfig = 1;
 end
 
 % Collect solve statistics, timings, and calculate true and relative residuals
@@ -367,11 +379,7 @@ function printRecap(n, solverType, precStr, physics, rhsFlag, ruizFlag, ...
               'Vector of ones: ones(n,1)', ...
               'Random vector: rand(n,1)', ...
               'Manufactured solution: A * ones(n,1)'};
-   if rhsFlag >= 0 && rhsFlag <= 3
-      rhsStr = rhsDesc{rhsFlag + 1};
-   else
-      rhsStr = sprintf('Custom (rhsFlag=%d)', rhsFlag);
-   end
+   rhsStr = rhsDesc{rhsFlag + 1};
 
    % Format Ruiz status and convergence status strings
    if ruizFlag, ruizStr = 'Enabled'; else, ruizStr = 'Disabled'; end
@@ -397,6 +405,21 @@ function printRecap(n, solverType, precStr, physics, rhsFlag, ruizFlag, ...
    fprintf('  Preconditioner Time : %.4f s\n', precTime);
    fprintf('  Linear Solve Time   : %.4f s\n', solveTime);
    fprintf('  Total Elapsed Time  : %.4f s\n\n', totalTime);
+end
+
+% Return mock DOF count for variable
+function nDof = getMockVarDof(name, domPhysics, d, nVarsPerDom, rowSizes, nc)
+   if isnumeric(name)
+      idx = name;
+   else
+      idx = find(domPhysics == string(name), 1);
+   end
+   blk = (d - 1) * nVarsPerDom + idx;
+   if blk <= numel(rowSizes)
+      nDof = rowSizes(blk);
+   else
+      nDof = nc;
+   end
 end
 
 % Return mock state vector by physical variable name
