@@ -40,13 +40,14 @@ function prec = resolvePreconditioner(obj, model, simparams, activeBlocks, order
    end
 
    % -------------------------------------------------------------
-   % TIER: Poromechanics Biot Coupling (displacements + flow)
+   % TIER: Poromechanics Biot Coupling (mechanics + flow)
    % -------------------------------------------------------------
-   if ismember("displacements", uniqueVars) && any(ismember(["pressure", "saturation"], uniqueVars))
-      uBlockIds = activeBlocks(ismember([blocks.varName], "displacements"));
-      flowBlockIds = activeBlocks(ismember([blocks.varName], ["pressure", "saturation"]));
+   if any(ismember(["displacements", "fractureJump"], uniqueVars)) && any(ismember(["pressure", "saturation"], uniqueVars))
+      isFlow = ismember([blocks.varName], ["pressure", "saturation"]);
+      mechBlockIds = activeBlocks(~isFlow);
+      flowBlockIds = activeBlocks(isFlow);
 
-      mechPrec = resolvePreconditioner(obj, model, simparams, uBlockIds, order);
+      mechPrec = resolvePreconditioner(obj, model, simparams, mechBlockIds, order);
       flowPrec = resolvePreconditioner(obj, model, simparams, flowBlockIds, order);
 
       if isempty(mechPrec) || isempty(flowPrec)
@@ -63,6 +64,19 @@ function prec = resolvePreconditioner(obj, model, simparams, activeBlocks, order
    % TIER: Two-Phase Flow Coupling (pressure + saturation)
    % -------------------------------------------------------------
    if ismember("pressure", uniqueVars) && ismember("saturation", uniqueVars)
+      % Always keep RACP outside CPR when flow interfaces are present
+      if any(isSaddle)
+         varBlockIds = activeBlocks(~isSaddle);
+         innerPrec = resolvePreconditioner(obj, model, simparams, varBlockIds, order);
+         if isempty(innerPrec)
+            prec = [];
+            return;
+         end
+         prec = RACP(debugflag, model, simparams, "pressure");
+         prec.setSubPrecs(innerPrec);
+         return;
+      end
+
       pBlockIds = activeBlocks(ismember([blocks.varName], "pressure"));
       pPrec = resolvePreconditioner(obj, model, simparams, pBlockIds, order);
 

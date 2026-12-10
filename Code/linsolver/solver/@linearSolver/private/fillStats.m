@@ -1,20 +1,20 @@
 function fillStats(obj,Tend,time,symValue,T_setup,T_setup_eff,setupTSAM,tolReq,tolScaled,nonlinIter,tolReach)
 % FILLSTATS Records timing, iteration count, and residual statistics on linearSolver obj
 
-   obj.aTimeSolve = obj.aTimeSolve + Tend;
+   obj.stats.aTimeSolve = obj.stats.aTimeSolve + Tend;
    obj.nSolve = obj.nSolve + 1;
    solves = obj.nSolve;
-   obj.aIter = obj.aIter + obj.params.iter;
-   obj.maxIter = max(obj.maxIter,obj.params.iter);
-   obj.precCompLin(solves) = T_setup;
-   obj.precEffLin(solves) = T_setup_eff;
+   obj.stats.aIter = obj.stats.aIter + obj.params.iter;
+   obj.stats.maxIter = max(obj.stats.maxIter,obj.params.iter);
+   obj.stats.precCompLin(solves) = T_setup;
+   obj.stats.precEffLin(solves) = T_setup_eff;
    obj.SAM.CompLin(solves) = setupTSAM;
-   obj.iterLin(solves) = obj.params.iter;
-   obj.timeLin(solves) = time; 
-   obj.solveTLin(solves) = Tend;
-   obj.symFlagLin(solves) = symValue;
-   obj.tolReqLin(solves) = tolReq;
-   obj.scaledTolLin(solves) = tolScaled;
-   obj.newtonLin(solves) = nonlinIter;
-   obj.tolReachLin(solves) = tolReach;
+   obj.stats.iterLin(solves) = obj.params.iter;
+   obj.stats.timeLin(solves) = time;
+   obj.stats.solveTLin(solves) = Tend;
+   obj.stats.symFlagLin(solves) = symValue;
+   obj.stats.tolReqLin(solves) = tolReq;
+   obj.stats.scaledTolLin(solves) = tolScaled;
+   obj.stats.newtonLin(solves) = nonlinIter;
+   obj.stats.tolReachLin(solves) = tolReach;
 end

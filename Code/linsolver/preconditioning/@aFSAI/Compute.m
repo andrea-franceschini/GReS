@@ -2,20 +2,12 @@ function [A] = Compute(obj,A,symm,varargin)
 
    tStart = tic;
 
-   if (iscell(A) && size(A,1) > 1) || (size(symm,1) > 1)
-      error('FSAI does not support block matrices, check');
-   end
-   
+   symm = isequal(sum(diag(symm)), size(symm, 1));
+
    if iscell(A)
-      % Ruiz is done only here as it is entered only if the problem to be
-      % solved is a single physics using amg as a preconditioner. In the
-      % other cases is handled in the block preconditioners
-   
-      % Compute and apply Ruiz diagonal scaling if requested
+      % Apply Ruiz diagonal scaling if owned at this level, then assemble sparse matrix
       A = obj.Ruiz.Compute(A);
-   
-      % Convert the matrix to sparse double
-      A = A{1,1};
+      A = cell2matrix(A);
    end
 
    obj.PrecSym = logical(symm);

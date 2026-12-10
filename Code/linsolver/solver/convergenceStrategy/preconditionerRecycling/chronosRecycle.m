@@ -37,7 +37,7 @@ classdef chronosRecycle < precRecycle
 
          % Non-positive alpha disables recycling and forces rebuild every solve
          if linsolver.alpha <= 0.
-            linsolver.Delta_T(linsolver.nSolve) = 0;
+            linsolver.stats.Delta_T(linsolver.nSolve) = 0;
             linsolver.requestPrecComp = true;
             obj.precBaselineReady = false;
             obj.precBaselineSkipCount = 0;
@@ -47,7 +47,7 @@ classdef chronosRecycle < precRecycle
             % Reset counters and anchor T0 if representative
             linsolver.cumTSolveAfterPrec = 0;
             linsolver.requestPrecComp = false;
-            linsolver.Delta_T(linsolver.nSolve) = 0;
+            linsolver.stats.Delta_T(linsolver.nSolve) = 0;
 
             if iter >= obj.minBaselineIter && D > 0
                linsolver.params.firstSolveTAfterPrecComp = Tend * (Dref / D);
@@ -65,7 +65,7 @@ classdef chronosRecycle < precRecycle
                obj.precBaselineReady = true;
                obj.precBaselineSkipCount = linsolver.params.nSolveSinceLastPrecComp;
             end
-            linsolver.Delta_T(linsolver.nSolve) = 0;
+            linsolver.stats.Delta_T(linsolver.nSolve) = 0;
          else
             % Accumulate excess wall seconds vs baseline and test break-even
             T0 = linsolver.params.firstSolveTAfterPrecComp;
@@ -74,10 +74,10 @@ classdef chronosRecycle < precRecycle
             linsolver.cumTSolveAfterPrec = linsolver.cumTSolveAfterPrec + Teff;
             nAccum = linsolver.params.nSolveSinceLastPrecComp - obj.precBaselineSkipCount;
             deltaT = linsolver.cumTSolveAfterPrec - nAccum * T0;
-            linsolver.Delta_T(linsolver.nSolve) = deltaT;
+            linsolver.stats.Delta_T(linsolver.nSolve) = deltaT;
 
             % Look up setup cost of the currently active preconditioner
-            tSetup = linsolver.precCompLin(end - linsolver.params.nSolveSinceLastPrecComp);
+            tSetup = linsolver.stats.precCompLin(end - linsolver.params.nSolveSinceLastPrecComp);
             if deltaT > linsolver.alpha * tSetup
                linsolver.requestPrecComp = true;
             end
@@ -90,12 +90,12 @@ classdef chronosRecycle < precRecycle
             return
          end
 
-         tSetup = linsolver.precCompLin(end - linsolver.params.nSolveSinceLastPrecComp);
+         tSetup = linsolver.stats.precCompLin(end - linsolver.params.nSolveSinceLastPrecComp);
          nsolve = linsolver.nSolve;
 
          if ~sam.precJustComputed
             % Trigger first SAM build once main prec degrades past firstCompPercDegrad * tSetup
-            if linsolver.Delta_T(nsolve) > sam.firstCompPercDegrad * tSetup && isempty(sam.N)
+            if linsolver.stats.Delta_T(nsolve) > sam.firstCompPercDegrad * tSetup && isempty(sam.N)
                sam.requestComp = true;
                return
             end

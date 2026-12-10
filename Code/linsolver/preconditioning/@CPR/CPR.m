@@ -86,11 +86,36 @@ classdef CPR < preconditioner
          blockOrder = [pOrder, sBlocks];
       end
 
-      % Set diagonal block scope and propagate pressure block to AMGP
+      % Set diagonal block scope and propagate pressure blocks (and interfaces) to AMGP
       function setBlockScope(obj, sysInfo, blockIds)
          setBlockScope@preconditioner(obj, sysInfo, blockIds);
-         pBlk = obj.getVarBlocks("pressure");
+         pBlk = obj.getPhysicsBlocks("pressure");
          obj.AMGP.setBlockScope(sysInfo, obj.precBlocks(pBlk));
+      end
+
+      % Delegate system rate scaling to pressure preconditioner
+      function [A, b] = scaleSystem(obj, A, b)
+         [A, b] = obj.AMGP.scaleSystem(A, b);
+      end
+
+      % Propagate parent augmentation nonlinearity flag to pressure preconditioner
+      function setParentAugmentationNonlinear(obj, isNonLin)
+         obj.isParentAugmentationNonlinear = logical(isNonLin);
+         obj.AMGP.setParentAugmentationNonlinear(obj.isParentAugmentationNonlinear);
+      end
+
+      % Delegate state block updates to pressure preconditioner
+      function updateStateBlocks(obj, A)
+         pBlk = obj.getPhysicsBlocks("pressure");
+         obj.AMGP.updateStateBlocks(A(pBlk, pBlk));
+      end
+
+      % Return local block indices eligible for Ruiz freezing (never frozen when saturation is coupled)
+      function blocks = getFreezeBlocks(obj)
+         pBlk = obj.getPhysicsBlocks("pressure");
+         sBlk = obj.getVarBlocks("saturation");
+         blocks = obj.getChildFreezeBlocks(obj.AMGP, pBlk, sBlk, ...
+            @(mf, aux) obj.coupledSatBlocks(mf, aux), @(aux) isempty(aux));
       end
 
       % Build timing tree including pressure AMG and full-system FSAI
@@ -105,29 +130,35 @@ classdef CPR < preconditioner
 
    methods (Access = private)
 
+      % Return saturation blocks belonging to the domains of mainFreeze
+      function coupled = coupledSatBlocks(obj, mainFreeze, sBlk)
+         mfDoms = unique([obj.blockInfo(mainFreeze).domainId]);
+         coupled = sBlk(ismember([obj.blockInfo(sBlk).domainId], mfDoms));
+      end
+
       % Left preconditioner application
-      function x = ApplyLeft(obj, b, ndofP, dss, Aps, Amat, pRows, invPCols)
+      function x = ApplyLeft(obj, b, ndofP, ndofS, pTwoPhaseIdx, sMatchedIdx, invDss, Aps, Amat, pRows, invPCols)
 
-         r1 = b(1:ndofP);       % Wetting mass balance residual
-         r2 = b(ndofP+1:end);   % Non-wetting mass balance residual
+         r_p = b(1:ndofP);       % Wetting / pressure equations
+         r_s = b(ndofP+1:end);   % Non-wetting equations
 
-         % Jacobi saturation update
-         zs = zeros(size(r1));
-         valid = abs(dss) > eps*max(abs(dss));
-         zs(valid) = r1(valid) ./ dss(valid);
+         % Jacobi saturation update on two-phase domains
+         zs = zeros(ndofS, 1);
+         zs(sMatchedIdx) = invDss .* r_p(pTwoPhaseIdx);
 
-         % Coupling update
-         wp = r2 - Aps * zs;
+         % Decoupled pressure RHS: coupling update on two-phase domains, residual unchanged on single-phase
+         r_s_upd = r_s - Aps * zs;
+         wp = r_p;
+         wp(pTwoPhaseIdx) = r_s_upd(sMatchedIdx);
 
-         % AMG pressure solve
+         % AMG pressure solve across all pressure blocks
          zp = obj.AMGP.Apply_L(wp);
 
          % Intermediate solution and residual update
          x1 = [zp; zs];
          r_upd = b - Amat * x1;
 
-         % Second-stage smoothing on updated residual using FSAI
-         % Permute and inverse permute the rows to apply the permuted FSAI
+         % Second-stage smoothing on updated residual using permuted FSAI
          r_int = r_upd(pRows);
          x_int = obj.FSAI.Apply_L(r_int);
          x2 = x_int(invPCols);

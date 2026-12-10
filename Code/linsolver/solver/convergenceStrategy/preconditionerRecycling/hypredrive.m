@@ -77,7 +77,7 @@ classdef hypredrive < precRecycle
          if linsolver.alpha <= 0.
             % Non-positive alpha disables reuse and forces rebuild every solve
             obj.resetState();
-            linsolver.Delta_T(nsolve) = 0;
+            linsolver.stats.Delta_T(nsolve) = 0;
             linsolver.requestPrecComp = true;
             obj.recordStats(linsolver, Tend, NaN, 0, NaN, 0, 0, 'ForceAlpha');
             return
@@ -88,7 +88,7 @@ classdef hypredrive < precRecycle
             linsolver.requestPrecComp = false;
             linsolver.cumTSolveAfterPrec = 0;
             obj.resetState();
-            tSetup = linsolver.precCompLin(nsolve);
+            tSetup = linsolver.stats.precCompLin(nsolve);
             obj.recordObservation(iter, Tend, tSetup);
          else
             obj.recordObservation(iter, Tend, 0);
@@ -163,7 +163,7 @@ classdef hypredrive < precRecycle
          end
 
          % Store composite score in Delta_T for unified linearSolver diagnostics
-         linsolver.Delta_T(nsolve) = score;
+         linsolver.stats.Delta_T(nsolve) = score;
          obj.recordStats(linsolver, Tend, effAgg, effContrib, stabAgg, stabContrib, score, status);
       end
 
@@ -254,7 +254,7 @@ classdef hypredrive < precRecycle
       function recordStats(obj, linsolver, solveT, effAgg, effContrib, stabAgg, stabContrib, score, status)
          % Record per-solve scores, hysteresis streak, and decision status for printStats
          idx = linsolver.nSolve;
-         obj.stats.time(idx)        = linsolver.timeLin(idx);
+         obj.stats.time(idx)        = linsolver.stats.timeLin(idx);
          obj.stats.iter(idx)        = linsolver.params.iter;
          obj.stats.solveT(idx)      = solveT;
          obj.stats.effAgg(idx)      = effAgg;

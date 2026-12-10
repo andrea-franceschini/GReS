@@ -13,30 +13,23 @@ function A = Compute(obj,A,symMat,varargin)
    % Compute the symmetry of the augmented matrix
    symMatAug = obj.computeSymMatAug(A,symMat);
 
-   % Retrieve or compute cached unscaled test space
-   if nargin >= 4 && ~isempty(varargin{1})
-      TV0 = varargin{1};
-   else
-      TV0 = obj.getBlockTestSpace(obj.model);
-   end
+   idxMain = obj.getKindBlocks("variable");
+   idxSupp = obj.getKindBlocks("interface");
 
-   % Compute and apply Ruiz diagonal scaling on full block matrix A if requested
-   A = obj.Ruiz.Compute(A);
-   TV0 = obj.Ruiz.scaleTestSpace(TV0);
+   % Propagate interface nonlinearity, freeze recyclable blocks, and apply Ruiz scaling
+   A = obj.applyRuizWithFreeze(A, obj.innerPrec, idxMain, idxSupp, ...
+      @(mf, aux) obj.coupledInterfaces(mf, aux), @(aux) obj.areInterfacesLinear(aux));
 
    % Condense only saddle-point interfaces into block K+1, keeping variable blocks separate
    A = obj.condenseDomains(A);
 
    % Compute augmented variable blocks directly at cell block level
    [A11_aug,inv_D22,A12,A21] = obj.cpt_localAug(A,obj.PrecSym);
-   
-   % Slice test space for variable blocks
-   idxMain = obj.getKindBlocks("variable");
-   TV0_main = TV0(idxMain);
 
-   % Compute the inner preconditioner for augmented variable blocks
+   % Propagate sliced Ruiz scaling and compute inner preconditioner for augmented variable blocks
+   obj.innerPrec.Ruiz = obj.Ruiz.slice(idxMain);
    tIn = tic;
-   obj.innerPrec.Compute(A11_aug,symMatAug(idxMain,idxMain),TV0_main);
+   obj.innerPrec.Compute(A11_aug,symMatAug(idxMain,idxMain));
    tInner = toc(tIn);
   
    obj.baseApply_L = @(x) obj.ApplyLeft(x,A12,A21,inv_D22);

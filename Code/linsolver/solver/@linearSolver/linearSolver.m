@@ -41,25 +41,10 @@ classdef linearSolver < handle
    % SolverType      - string: name of the iterative solver in use (e.g. 'gmres').
    % Prec            - object: preconditioner instance (Chronos preconditioner wrapper).
    % iterConfigOld   - numeric: stored iteration configuration version to detect changes.
-   % whenComputed    - vector: physical times at which the preconditioner was computed.
-   % aTimeComp       - numeric: accumulated time spent computing preconditioners.
-   % aTimeSolve      - numeric: accumulated time spent in solver calls.
    % nSolve          - integer: number of times the linear solver was invoked.
-   % nComp           - integer: number of preconditioner computations performed.
-   % maxIter         - integer: maximum iterations observed across solves.
-   % aIter           - numeric: accumulated iterations (for averaging/stats).
    % cumTSolveAfterPrec - numeric: cumulative solve time measured after preconditioner build.
-   % iterLin         - vector: recorded iteration counts per linear solve.
-   % solveTLin       - vector: recorded solve times per linear solve.
-   % symFlagLin      - vector: flags indicating symmetry detection per solve.
-   % precCompLin     - vector: flags indicating whether prec was computed for each solve.
-   % newtonLin       - vector: Newton iteration indices associated with each linear solve.
-   % timeLin         - vector: physical times corresponding to each linear solve.
-   % tolReqLin       - vector: requested linear solver tolerance per solve.
-   % scaledTolLin    - vector: scaled tolerance per solve when Ruiz scaling is active.
-   % tolReachLin     - vector: achieved relative residual per solve.
-   % precEffLin      - vector: effective preconditioner setup time used for degradation strategy.
-   % Delta_T         - vector: time step sizes used when recording solves.
+   % systemSize      - integer: size of the linear system.
+   % stats           - struct: historical solve statistics and cumulative diagnostics.
    % useSAM          - boolean: whether SAM monitoring/analysis is enabled.
    % SAM             - object: SAM instance.
    % params          - struct: runtime parameters for the solver (tolerances, maxit, restart, etc.)
@@ -96,26 +81,9 @@ classdef linearSolver < handle
       % Configuration iteration tracking for contact active-set changes
       iterConfigOld = 1
 
-      % Statistics
-      whenComputed = []
-      aTimeComp = 0
-      aTimeSolve = 0
+      % Runtime state counters
       nSolve = 0
-      nComp = 0
-      maxIter = -1
-      aIter = 0
       cumTSolveAfterPrec = 0
-      iterLin = []
-      solveTLin = []
-      symFlagLin = []
-      precCompLin = []
-      newtonLin = []
-      timeLin = []
-      Delta_T = []
-      tolReqLin = []
-      scaledTolLin = []
-      tolReachLin = []
-      precEffLin = []
       systemSize = 0
 
       % SAM object
@@ -128,6 +96,27 @@ classdef linearSolver < handle
       % .mat export settings for SolveSingle
       saveMatType = 'none'
       saveMatSolves = []
+   end
+
+   properties (SetAccess = ?precRecycle, GetAccess = {?precRecycle, ?tolStrategy})
+      % Historical solve statistics and cumulative diagnostics
+      stats = struct('whenComputed', [], ...
+                     'aTimeComp',    0, ...
+                     'aTimeSolve',   0, ...
+                     'nComp',        0, ...
+                     'maxIter',      -1, ...
+                     'aIter',        0, ...
+                     'iterLin',      [], ...
+                     'solveTLin',    [], ...
+                     'symFlagLin',   [], ...
+                     'precCompLin',  [], ...
+                     'newtonLin',    [], ...
+                     'timeLin',      [], ...
+                     'Delta_T',      [], ...
+                     'tolReqLin',    [], ...
+                     'scaledTolLin', [], ...
+                     'tolReachLin',  [], ...
+                     'precEffLin',   [])
    end
 
    properties (SetAccess = private, GetAccess = public)
@@ -153,6 +142,7 @@ classdef linearSolver < handle
       % Constructor Function
       function obj = linearSolver(solutionScheme, physname)
 
+         % Get the object handles
          model = solutionScheme.model;
          simparams = solutionScheme.simparams;
          obj.solutionScheme = solutionScheme;
@@ -171,9 +161,6 @@ classdef linearSolver < handle
             return;
          end
 
-         % Set the print options for the linear solver
-         setPrintOptions(obj,simparams.linSolverParams);
-
          % Check if ChronosLab folder is present
          if isfolder(ChronosDir)
             % Check if ChronosLab has been compiled
@@ -186,14 +173,8 @@ classdef linearSolver < handle
                return;
             end
 
-            if isfield(simparams.linSolverParams, 'useSAM')
-               val = char(simparams.linSolverParams.useSAM);
-               if ~any(strcmpi(val, {'left', 'right', 'none'}))
-                  error('linearSolver:InvalidUseSAM', ...
-                     'Invalid useSAM option ''%s''. Expected ''left'', ''right'', or ''none''.', val);
-               end
-               obj.useSAM = lower(val);
-            end
+            % Read user solver parameters and overrides before preconditioner selection
+            userScalingFlag = obj.getUserParams(simparams.linSolverParams);
 
             % Create the preconditioner object, check if the physics is supported
             [obj.Prec,obj.ChronosFlag, scalingFlag] = obj.choosePrec(obj.DEBUGflag,model,simparams,physname);
@@ -233,31 +214,13 @@ classdef linearSolver < handle
             obj.toleranceStrategy = chooseTolStrategy(simparams);
             obj.recycleStrategy = choosePrecRecycle(simparams);
 
-            % Get default values
-            chronos_xml_default = fullfile(gres_root,'Code','linsolver','XML_setup','chronos_xml_setup.xml');
-
-            % Read Defaults
-            data = readInput(chronos_xml_default);
-
-            % Get the solver type
-            obj.SolverType = lower(data.solver);
-            obj.params.maxit = 500;
-
-            % if GMRES get restart value
-            if strcmp(obj.SolverType,'gmres')
-               obj.params.restart = data.general.restart;
-            else
-               obj.params.restart = 100;
-            end
-
             % Copy the Ruiz scaling class from the preconditioner
-            % (created as default)
+            % and apply explicit user override when provided
             obj.Ruiz = obj.Prec.Ruiz;
-            obj.Ruiz.scalingFlag = scalingFlag;
-
-            % Parse scaling options if provided
-            if isfield(simparams.linSolverParams, 'scalingFlag')
-               obj.Ruiz.scalingFlag = simparams.linSolverParams.scalingFlag;
+            if ~isempty(userScalingFlag)
+               obj.Ruiz.scalingFlag = userScalingFlag;
+            else
+               obj.Ruiz.scalingFlag = scalingFlag;
             end
          end
       end
@@ -275,7 +238,7 @@ classdef linearSolver < handle
          if ~isempty(obj.SAM)
             samTime = sum(obj.SAM.CompLin);
          end
-         tot = obj.aTimeComp + obj.aTimeSolve + samTime;
+         tot = obj.stats.aTimeComp + obj.stats.aTimeSolve + samTime;
       end
 
       % Permute cell array blocks of matrix A and RHS b to the specified
@@ -338,8 +301,18 @@ classdef linearSolver < handle
       % preconditioner
       [Prec,ChronosFlag,scalingFlag] = choosePrec(obj,debugflag,model,simparams,physname);
 
-      % Function to set the print settings of the linear solver
-      function setPrintOptions(obj,parm)
+      % Parse linear solver configuration and user overrides from simparams
+      function userScalingFlag = getUserParams(obj, parm)
+         obj.SolverType = 'sqmr';
+         obj.params.maxit = 500;
+         obj.params.restart = 100;
+         userScalingFlag = [];
+
+         if ~isstruct(parm)
+            return;
+         end
+
+         % Check what matrices need to be saved
          if isfield(parm, 'saveMatType')
             obj.saveMatType = parm.saveMatType;
             switch parm.saveMatType
@@ -350,6 +323,53 @@ classdef linearSolver < handle
                otherwise
                   error('Unknown options for "saveMatSolve"')
             end
+         end
+
+         % Check if to use sam and which solver to use on symmetric
+         % matrices
+         strOpts = { ...
+            'useSAM',     {'left', 'right', 'none'}, 'useSAM',     'linearSolver:InvalidUseSAM'; ...
+            'solverType', {'sqmr', 'gmres'},         'SolverType', 'linearSolver:InvalidSolverType'};
+         for k = 1:size(strOpts, 1)
+            [fieldName, allowed, propName, errId] = strOpts{k, :};
+            if isfield(parm, fieldName)
+               val = parm.(fieldName);
+               if ~(ischar(val) && isrow(val)) && ~(isstring(val) && isscalar(val))
+                  error(errId, 'Invalid %s option. Expected scalar string or char.', fieldName);
+               end
+               val = char(val);
+               if ~any(strcmpi(val, allowed))
+                  error(errId, 'Invalid %s option ''%s''. Expected one of: %s.', ...
+                     fieldName, val, strjoin(allowed, ', '));
+               end
+               obj.(propName) = lower(val);
+            end
+         end
+
+         % Check if the user wants to override the max number of iterations
+         % and the restart parameter for GMRES
+         for fieldCell = {'maxit', 'restart'}
+            fn = fieldCell{1};
+            if isfield(parm, fn)
+               val = parm.(fn);
+               if ~isnumeric(val) || val <= 0 || mod(val, 1) ~= 0
+                  error('linearSolver:InvalidParam', ...
+                     'Invalid %s value. Expected a positive integer scalar.', fn);
+               end
+               obj.params.(fn) = double(val);
+            end
+         end
+
+         % Check if the user wants to (not) use Ruiz scaling even when
+         % suggested
+         if isfield(parm, 'scalingFlag')
+            val = parm.scalingFlag;
+            if ~(islogical(val) && isscalar(val)) && ...
+               ~(isnumeric(val) && isscalar(val) && isreal(val) && (val == 0 || val == 1))
+               error('linearSolver:InvalidScalingFlag', ...
+                  'Invalid scalingFlag value. Expected logical scalar or numeric 0/1.');
+            end
+            userScalingFlag = logical(val);
          end
       end
 

@@ -121,9 +121,9 @@ function [x,flag] = SolveLin(obj,A,b,time,nonlinIter)
       T_setup_eff = obj.Prec.getRecomputeSetupTime(T_setup_wall);
       
       % Update stats
-      obj.aTimeComp = obj.aTimeComp + T_setup_wall;
-      obj.nComp = obj.nComp + 1;
-      obj.whenComputed(length(obj.whenComputed) + 1) = time;
+      obj.stats.aTimeComp = obj.stats.aTimeComp + T_setup_wall;
+      obj.stats.nComp = obj.stats.nComp + 1;
+      obj.stats.whenComputed(length(obj.stats.whenComputed) + 1) = time;
       obj.params.nSolveSinceLastPrecComp = 0;
       gresLog().log(3,'Finished computing the preconditioner\n');
 
@@ -180,7 +180,6 @@ function [x,flag] = SolveLin(obj,A,b,time,nonlinIter)
    [x,flag,obj.params.iter] = krylovSolve(obj,Amat,b);
 
    % Recover unscaled solution x = D * x_scaled
-   obj.x0 = x;
    x = obj.Ruiz.applyD(x);
 
    % Restore solution vector to raw discretizer order

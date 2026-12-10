@@ -20,6 +20,9 @@ classdef (Abstract) preconditioner < handle
    properties (Access = protected)
       % Flag for debug
       DEBUGflag = false
+
+      % True when a parent augmentation outside this preconditioner is nonlinear
+      isParentAugmentationNonlinear = false
    end
 
    properties (GetAccess = public, SetAccess = protected)
@@ -41,9 +44,6 @@ classdef (Abstract) preconditioner < handle
 
       % Diagonal block metadata slice matching precBlocks (from describeSystem)
       blockInfo = struct([])
-
-      % Cached unscaled test space struct array matching blockInfo
-      testSpace = struct([])
 
       % Preconditioner self/inner setup time histories
       tSelfHist = []
@@ -148,6 +148,16 @@ classdef (Abstract) preconditioner < handle
 
       end
 
+      % Notify inner preconditioners when a parent augmentation is nonlinear
+      function setParentAugmentationNonlinear(~, ~)
+
+      end
+
+      % Return local block indices whose Ruiz scaling should be frozen on recomputation
+      function blocks = getFreezeBlocks(~)
+         blocks = [];
+      end
+
       % Record self vs. inner setup time for the current preconditioner build
       function recordSetupTime(obj, tSelf, tInner)
          obj.tSelfHist(end + 1) = tSelf;
@@ -176,41 +186,42 @@ classdef (Abstract) preconditioner < handle
          % Retains activeBlockIds in their natural domain sequence.
          blockOrder = activeBlockIds;
       end
+   end
 
-      % Retrieve or compute cached unscaled test space struct array
-      function TV0 = getBlockTestSpace(obj, model)
-         if isempty(obj.testSpace)
-            obj.testSpace = obj.buildTestSpace(model);
+   methods (Access = protected)
+      % Compute local block indices eligible for Ruiz freezing across an inner preconditioner and auxiliary blocks
+      function blocks = getChildFreezeBlocks(obj, innerPrec, mainIdx, auxIdx, coupleAuxFn, isAuxLinearFn)
+         blocks = [];
+         if obj.isParentAugmentationNonlinear
+            return;
          end
-         TV0 = obj.testSpace;
+         innerFreeze = innerPrec.getFreezeBlocks();
+         if isempty(innerFreeze)
+            return;
+         end
+         mainFreeze = mainIdx(innerFreeze);
+         coupledAux = coupleAuxFn(mainFreeze, auxIdx);
+         if isAuxLinearFn(coupledAux)
+            blocks = [mainFreeze, coupledAux];
+         end
       end
 
-      % Build test space struct array for owned diagonal blocks
-      function TV0 = buildTestSpace(obj, model)
-         nBlk = numel(obj.blockInfo);
-         TV0 = struct('TV', cell(1, nBlk), ...
-                      'varName', cell(1, nBlk), ...
-                      'domainId', cell(1, nBlk));
-
-         % Loop over all blocks of the matrix to check if the test space is
-         % to be constructed
-         for b = 1:nBlk
-            blk = obj.blockInfo(b);
-            TV0(b).varName = blk.varName;
-            TV0(b).domainId = blk.domainId;
-
-            % Interface, no Test space
-            if blk.kind == "interface"
-               TV0(b).TV = [];
-            % Displacements, create rigid body modes
-            elseif blk.varName == "displacements"
-               TV0(b).TV = mk_rbm_3d(model.domains(blk.domainId(1)).grid.coordinates);
-            % Fluxes, vector of ones is sufficient (will then improve as
-            % default)
-            else
-               TV0(b).TV = ones(blk.nDof, 1);
+      % Propagate nonlinearity to innerPrec, freeze eligible blocks, and apply Ruiz scaling
+      function A = applyRuizWithFreeze(obj, A, innerPrec, mainIdx, auxIdx, coupleAuxFn, isAuxLinearFn)
+         freezeBlk = [];
+         innerFreeze = innerPrec.getFreezeBlocks();
+         if ~isempty(innerFreeze)
+            mainFreeze = mainIdx(innerFreeze);
+            coupledAux = coupleAuxFn(mainFreeze, auxIdx);
+            parentNonLin = obj.isParentAugmentationNonlinear || ~isAuxLinearFn(coupledAux);
+            innerPrec.setParentAugmentationNonlinear(parentNonLin);
+            if ~parentNonLin
+               freezeBlk = [mainFreeze, coupledAux];
             end
+         else
+            innerPrec.setParentAugmentationNonlinear(obj.isParentAugmentationNonlinear || ~isAuxLinearFn(auxIdx));
          end
+         A = obj.Ruiz.Compute(A, 'freezeBlocks', freezeBlk);
       end
    end
 
@@ -221,22 +232,6 @@ classdef (Abstract) preconditioner < handle
             m = 0;
          else
             m = mean(v);
-         end
-      end
-
-      % Extract assembled numeric test space matrix from TV0 struct or matrix
-      function matTV = extractTestSpaceMatrix(TV0)
-         if isempty(TV0)
-            matTV = [];
-         elseif isstruct(TV0)
-            validTV = {TV0(~cellfun(@isempty, {TV0.TV})).TV};
-            if isempty(validTV)
-               matTV = [];
-            else
-               matTV = vertcat(validTV{:});
-            end
-         else
-            matTV = TV0;
          end
       end
    end

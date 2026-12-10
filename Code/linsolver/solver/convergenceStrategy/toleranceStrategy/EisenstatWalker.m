@@ -137,7 +137,7 @@ classdef EisenstatWalker < tolStrategy
          % Actual recording of the statistics
          ns = linsolver.nSolve;
          idx = numel(obj.stats.time) + 1;
-         obj.stats.time(idx)       = linsolver.timeLin(ns);
+         obj.stats.time(idx)       = linsolver.stats.timeLin(ns);
          obj.stats.nonlinIter(idx) = obj.curStep.nonlinIter;
          obj.stats.ratio(idx)      = obj.curStep.ratio;
          obj.stats.rawEta(idx)     = obj.curStep.rawEta;
@@ -146,7 +146,7 @@ classdef EisenstatWalker < tolStrategy
          obj.stats.tolReached(idx) = relres;
          obj.stats.iter(idx)       = linsolver.params.iter;
          obj.stats.itPerDec(idx) = max(1, linsolver.params.iter) / D;
-         obj.stats.deltaT(idx)     = linsolver.Delta_T(ns);
+         obj.stats.deltaT(idx)     = linsolver.stats.Delta_T(ns);
          obj.stats.status{idx}     = obj.curStep.status;
       end
 

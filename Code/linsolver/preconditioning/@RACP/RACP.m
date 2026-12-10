@@ -144,6 +144,31 @@ classdef RACP < preconditioner
          obj.innerPrec.computeSAM(A11_aug, symMatAug(idxMain, idxMain), tPrep + tSelfPrep);
       end
 
+      % Delegate system rate scaling to inner preconditioner
+      function [A, b] = scaleSystem(obj, A, b)
+         [A, b] = obj.innerPrec.scaleSystem(A, b);
+      end
+
+      % Delegate state block updates to inner preconditioner on variable blocks
+      function updateStateBlocks(obj, A)
+         idxMain = obj.getKindBlocks("variable");
+         obj.innerPrec.updateStateBlocks(A(idxMain, idxMain));
+      end
+
+      % Propagate parent augmentation nonlinearity flag to inner preconditioner
+      function setParentAugmentationNonlinear(obj, isNonLin)
+         obj.isParentAugmentationNonlinear = logical(isNonLin);
+         obj.innerPrec.setParentAugmentationNonlinear(obj.isParentAugmentationNonlinear);
+      end
+
+      % Return global-to-local block indices eligible for Ruiz freezing when interfaces are linear
+      function blocks = getFreezeBlocks(obj)
+         idxMain = obj.getKindBlocks("variable");
+         idxSupp = obj.getKindBlocks("interface");
+         blocks = obj.getChildFreezeBlocks(obj.innerPrec, idxMain, idxSupp, ...
+            @(mf, aux) obj.coupledInterfaces(mf, aux), @(aux) obj.areInterfacesLinear(aux));
+      end
+
       % Build timing tree including inner preconditioner
       function node = getTimingTree(obj, label)
          if nargin < 2
@@ -155,6 +180,25 @@ classdef RACP < preconditioner
    end
 
    methods (Access = private)
+      % Return interface blocks coupled to the variables of mainFreeze
+      function coupled = coupledInterfaces(obj, mainFreeze, idxSupp)
+         freezeVars = unique([obj.blockInfo(mainFreeze).varName]);
+         coupled = idxSupp(ismember([obj.blockInfo(idxSupp).varName], freezeVars));
+      end
+
+      % Check whether all specified interface blocks have linear constraints
+      function isLin = areInterfacesLinear(obj, intBlocks)
+         isLin = true;
+         for i = intBlocks
+            blk = obj.blockInfo(i);
+            interf = obj.model.interfaces(blk.interfId);
+            if ~interf.getConstraint(blk.solverType).isLinear()
+               isLin = false;
+               return;
+            end
+         end
+      end
+
       % Apply the left preconditioner
       function x = ApplyLeft(obj, b, A12, A21, inv_D22)
          n1 = size(A12, 1);

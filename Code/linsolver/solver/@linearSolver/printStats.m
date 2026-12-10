@@ -40,8 +40,8 @@ function varargout = printStats(obj, varargin)
    % Print table if verbosity >= 2
    if verbosity >= 2
       fprintf('The preconditioner was computed at time(s):\n');
-      for i = 1:numel(obj.whenComputed)
-         fprintf('             %d\t%e\n', i, obj.whenComputed(i));
+      for i = 1:numel(obj.stats.whenComputed)
+         fprintf('             %d\t%e\n', i, obj.stats.whenComputed(i));
       end
 
       % Build modular column definitions
@@ -68,7 +68,7 @@ function varargout = printStats(obj, varargin)
       fprintf(['\n', sepLine, sprintf(headerFmt, colNames{:}), sepLine]);
 
       % Format and print each linear solve row
-      nSolves = numel(obj.solveTLin);
+      nSolves = numel(obj.stats.solveTLin);
       for i = 1:nSolves
          rowValues = cell(1, numel(cols));
          for c = 1:numel(cols)
@@ -91,18 +91,18 @@ function varargout = printStats(obj, varargin)
 
    % Print summary statistics for verbosity >= 1
    if verbosity >= 1
-      fprintf('Average Preconditioner computation time = %e\n', obj.aTimeComp / max(1, obj.nComp));
-      fprintf('Preconditioner computed %d times\n', numel(obj.whenComputed));
+      fprintf('Average Preconditioner computation time = %e\n', obj.stats.aTimeComp / max(1, obj.stats.nComp));
+      fprintf('Preconditioner computed %d times\n', numel(obj.stats.whenComputed));
       if ~strcmpi(obj.useSAM, 'none')
          nnzSAMcomp = nnz(obj.SAM.CompLin);
          fprintf('Average SAM computation time = %e\n', samTime / max(1, nnzSAMcomp));
          fprintf('SAM computed %d times\n', nnzSAMcomp);
       end
-      fprintf('Average Solve time = %e\n', obj.aTimeSolve / max(1, obj.nSolve));
-      fprintf('Average number of iterations = %f\n', obj.aIter / max(1, obj.nSolve));
-      fprintf('Max number of iterations = %d\n', obj.maxIter);
+      fprintf('Average Solve time = %e\n', obj.stats.aTimeSolve / max(1, obj.nSolve));
+      fprintf('Average number of iterations = %f\n', obj.stats.aIter / max(1, obj.nSolve));
+      fprintf('Max number of iterations = %d\n', obj.stats.maxIter);
       fprintf('Total time for computation of the linear systems = %e\n', ...
-         obj.aTimeComp + obj.aTimeSolve + samTime);
+         obj.stats.aTimeComp + obj.stats.aTimeSolve + samTime);
       fprintf('Max system size = %d\n', obj.systemSize);
    end
 
@@ -160,7 +160,7 @@ end
 
 % Build complete diagnostic statistics struct including SAM and metadata
 function stats = buildStatsStruct(obj, samTime)
-   n = numel(obj.precCompLin);
+   n = numel(obj.stats.precCompLin);
    samCompLin = zeros(1, n);
    if ~strcmpi(obj.useSAM, 'none') && ~isempty(obj.SAM) && ~isempty(obj.SAM.CompLin)
       rawSam = reshape(obj.SAM.CompLin, 1, []);
@@ -168,23 +168,12 @@ function stats = buildStatsStruct(obj, samTime)
       samCompLin(1:m) = rawSam(1:m);
    end
 
-   stats = struct();
+   stats = obj.stats;
    stats.nSolve       = obj.nSolve;
-   stats.nComp        = numel(obj.whenComputed);
-   stats.whenComputed = obj.whenComputed;
-   stats.totalIter    = obj.aIter;
-   stats.avgIter      = obj.aIter / max(1, obj.nSolve);
-   stats.maxIter      = obj.maxIter;
-   stats.iterLin      = obj.iterLin;
-   stats.timeLin      = obj.timeLin;
-   stats.solveTLin    = obj.solveTLin;
-   stats.precCompLin  = obj.precCompLin;
-   stats.precEffLin   = obj.precEffLin;
-   stats.tolReqLin    = obj.tolReqLin;
-   stats.scaledTolLin = obj.scaledTolLin;
-   stats.tolReachLin  = obj.tolReachLin;
-   stats.newtonLin    = obj.newtonLin;
-   stats.totalTime    = obj.aTimeComp + obj.aTimeSolve + samTime;
+   stats.nComp        = numel(obj.stats.whenComputed);
+   stats.totalIter    = obj.stats.aIter;
+   stats.avgIter      = obj.stats.aIter / max(1, obj.nSolve);
+   stats.totalTime    = obj.stats.aTimeComp + obj.stats.aTimeSolve + samTime;
    stats.systemSize   = obj.systemSize;
    stats.solverType   = obj.SolverType;
 
@@ -198,8 +187,6 @@ function stats = buildStatsStruct(obj, samTime)
       stats.samTMexHist   = [];
       stats.samTTotalHist = [];
    end
-   stats.symFlagLin   = obj.symFlagLin;
-   stats.Delta_T      = obj.Delta_T;
    if ~isempty(obj.Prec)
       stats.precTree = obj.Prec.getTimingTree();
       stats.precName = class(obj.Prec);
@@ -248,9 +235,9 @@ end
 function activeCols = getTableColumns(obj, verbosity)
 
    isRuiz = ~isempty(obj.Ruiz) && obj.Ruiz.scalingFlag;
-   hasRecycledPrec = ~isempty(obj.precEffLin) && any(obj.precEffLin > 0 & obj.precEffLin ~= obj.precCompLin);
-   hasNewton = ~isempty(obj.newtonLin) && any(obj.newtonLin > 0);
-   hasDeltaT = ~isempty(obj.Delta_T) && any(obj.Delta_T > 0);
+   hasRecycledPrec = ~isempty(obj.stats.precEffLin) && any(obj.stats.precEffLin > 0 & obj.stats.precEffLin ~= obj.stats.precCompLin);
+   hasNewton = ~isempty(obj.stats.newtonLin) && any(obj.stats.newtonLin > 0);
+   hasDeltaT = ~isempty(obj.stats.Delta_T) && any(obj.stats.Delta_T > 0);
 
    % Column Registry:
    % name: header display title
@@ -260,31 +247,31 @@ function activeCols = getTableColumns(obj, verbosity)
    % getValue: closure returning formatted string for row i
    allCols = [ ...
       struct('name', 'PhysTime', 'width', 8, 'minVerb', 2, 'isAvail', @() true, ...
-             'getValue', @(o, i) formatNum('%.2e', o.timeLin, i, 8)), ...
+             'getValue', @(o, i) formatNum('%.2e', o.stats.timeLin, i, 8)), ...
       struct('name', 'Sol N.', 'width', 6, 'minVerb', 2, 'isAvail', @() true, ...
              'getValue', @(~, i) sprintf('%6d', i)), ...
       struct('name', 'NL-It', 'width', 5, 'minVerb', 3, 'isAvail', @() hasNewton, ...
-             'getValue', @(o, i) formatNum('%5d', o.newtonLin, i, 5)), ...
+             'getValue', @(o, i) formatNum('%5d', o.stats.newtonLin, i, 5)), ...
       struct('name', 'Iter', 'width', 4, 'minVerb', 2, 'isAvail', @() true, ...
-             'getValue', @(o, i) formatNum('%4d', o.iterLin, i, 4)), ...
+             'getValue', @(o, i) formatNum('%4d', o.stats.iterLin, i, 4)), ...
       struct('name', 'SolTime', 'width', 8, 'minVerb', 2, 'isAvail', @() true, ...
-             'getValue', @(o, i) formatNum('%.2e', o.solveTLin, i, 8)), ...
+             'getValue', @(o, i) formatNum('%.2e', o.stats.solveTLin, i, 8)), ...
       struct('name', 'PrecTime', 'width', 8, 'minVerb', 2, 'isAvail', @() true, ...
              'getValue', @(o, i) formatPrecTime(o, i)), ...
       struct('name', 'PrecEff', 'width', 8, 'minVerb', 3, 'isAvail', @() hasRecycledPrec, ...
-             'getValue', @(o, i) formatNum('%.2e', o.precEffLin, i, 8)), ...
+             'getValue', @(o, i) formatNum('%.2e', o.stats.precEffLin, i, 8)), ...
       struct('name', 'TolReq', 'width', 8, 'minVerb', 2, 'isAvail', @() true, ...
-             'getValue', @(o, i) formatNum('%.2e', o.tolReqLin, i, 8)), ...
+             'getValue', @(o, i) formatNum('%.2e', o.stats.tolReqLin, i, 8)), ...
       struct('name', 'TolReach', 'width', 8, 'minVerb', 2, 'isAvail', @() true, ...
-             'getValue', @(o, i) formatNum('%.2e', o.tolReachLin, i, 8)), ...
+             'getValue', @(o, i) formatNum('%.2e', o.stats.tolReachLin, i, 8)), ...
       struct('name', 'TolScaled', 'width', 9, 'minVerb', 3, 'isAvail', @() isRuiz, ...
-             'getValue', @(o, i) formatNum('%.2e', o.scaledTolLin, i, 9)), ...
+             'getValue', @(o, i) formatNum('%.2e', o.stats.scaledTolLin, i, 9)), ...
       struct('name', 'DeltaT', 'width', 8, 'minVerb', 3, 'isAvail', @() hasDeltaT, ...
-             'getValue', @(o, i) formatNum('%.2e', o.Delta_T, i, 8)), ...
+             'getValue', @(o, i) formatNum('%.2e', o.stats.Delta_T, i, 8)), ...
       struct('name', 'SAMTime', 'width', 8, 'minVerb', 4, 'isAvail', @() ~strcmpi(obj.useSAM, 'none'), ...
              'getValue', @(o, i) formatNum('%.2e', o.SAM.CompLin, i, 8)), ...
       struct('name', 'Symm', 'width', 7, 'minVerb', 4, 'isAvail', @() true, ...
-             'getValue', @(o, i) formatNum('%.1e', o.symFlagLin, i, 7)) ...
+             'getValue', @(o, i) formatNum('%.1e', o.stats.symFlagLin, i, 7)) ...
    ];
 
    % Filter active columns based on verbosity and availability
@@ -313,8 +300,8 @@ end
 
 function str = formatPrecTime(obj, idx)
    val = 0;
-   if idx <= numel(obj.precCompLin)
-      val = obj.precCompLin(idx);
+   if idx <= numel(obj.stats.precCompLin)
+      val = obj.stats.precCompLin(idx);
    end
    if ~strcmpi(obj.useSAM,'none') && idx <= numel(obj.SAM.CompLin)
       val = val + obj.SAM.CompLin(idx);

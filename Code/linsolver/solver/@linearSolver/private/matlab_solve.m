@@ -21,6 +21,6 @@ function [x,flag] = matlab_solve(obj,A,b,time,nonlinIter)
    obj.params.iter = 0;
    obj.params.actualSolver = 'direct';
    fillStats(obj,Tend,time,symValue,0,0,0,NaN,NaN,nonlinIter,0);
-   obj.Delta_T(obj.nSolve) = 0;
+   obj.stats.Delta_T(obj.nSolve) = 0;
    flag = 0;
 end
