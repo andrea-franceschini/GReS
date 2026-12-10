@@ -39,6 +39,13 @@ methodBody = extractMethodBody(lines, 'readSimulationParameters');
 % LinearSolver has its own dedicated GUI section
 keep = ([params.name] ~= "LinearSolver");
 params = params(keep);
+
+startIdx = find([params.name] == "Start", 1);
+if ~isempty(startIdx)
+  params(startIdx).required = true;
+  params(startIdx).defaultValue = double.empty;
+  params(startIdx).defaultText = "none (compulsory)";
+end
 end
 
 

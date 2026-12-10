@@ -9,7 +9,7 @@ classdef gresUITest < matlab.unittest.TestCase
       spNames = [schema.simParams.name];
       testCase.verifyFalse(any(spNames == "LinearSolver"));
       testCase.verifyEqual(sort(spNames([schema.simParams.required])), ...
-        sort(["End", "DtInit", "DtMin", "DtMax"]));
+        sort(["Start", "End", "DtInit", "DtMin", "DtMax"]));
 
       solvers = schema.physicsSolvers;
       sNames = [solvers.name];
@@ -183,6 +183,9 @@ classdef gresUITest < matlab.unittest.TestCase
       bcSecBtn = findSectionButton(dom1Body, "Boundary Conditions");
       matBtn = findSectionButton(dom1Body, "Materials");
       physBtn = findSectionButton(dom1Body, "Physics Solver");
+      testCase.verifyEqual(string(geomBtn.Text), "▼ Geometry (Mesh) *");
+      testCase.verifyEqual(string(bcSecBtn.Text), "▼ Boundary Conditions *");
+      testCase.verifyEqual(string(matBtn.Text), "▼ Materials *");
       testCase.verifyEqual(string(physBtn.Text), "▼ Physics Solver *");
 
       % Verify + Add buttons sit underneath their respective item lists
@@ -445,6 +448,97 @@ classdef gresUITest < matlab.unittest.TestCase
       testCase.verifyClass(solver, ?NonLinearImplicit);
       testCase.verifyEqual(solver.nDom, 2);
       testCase.verifyEqual(solver.nInterf, 1);
+    end
+
+    function testCompulsoryDomainSectionsAndSimAdvanced(testCase)
+      app = gresUI('Visible', false);
+      cleanupApp = onCleanup(@() delete(app));
+
+      % Simulation Parameters * shows compulsory fields directly and hides optional fields under collapsed Advanced
+      advBtn = findSectionButton(app.Figure, "Advanced");
+      testCase.verifyEqual(string(advBtn.Text), "▶ Advanced");
+      advPanel = findobj(advBtn.Parent, 'Type', 'uipanel', '-depth', 1);
+      testCase.verifyEqual(string(advPanel.Visible), "off");
+      testCase.verifyEqual(advPanel.BackgroundColor, [0.91, 0.97, 0.92], 'AbsTol', 1e-6);
+
+      % Non-compulsory simulation parameters live inside the Advanced panel
+      advNames = ["incrementFactor", "choppingFactor", "AbsoluteTolerance", ...
+        "RelativeTolerance", "MaxNLIteration", "MaxConfigurationIteration", "resetConfiguration"];
+      for k = 1:numel(advNames)
+        lbl = findobj(advPanel, 'Type', 'uilabel', 'Text', char(advNames(k)));
+        testCase.verifyNotEmpty(lbl, sprintf('Expected %s inside Advanced panel.', advNames(k)));
+      end
+
+      % Expanding Advanced reveals its panel; untouched defaults remain omitted from simParams export
+      advBtn.ButtonPushedFcn([], []);
+      testCase.verifyEqual(string(advBtn.Text), "▼ Advanced");
+      testCase.verifyEqual(string(advPanel.Visible), "on");
+      cfgInit = app.collectConfiguration();
+      testCase.verifyFalse(isfield(cfgInit.simParams, 'MaxNLIteration'));
+
+      % Editing an Advanced parameter exports it
+      maxNlField = getWidgetForParam(app, 'MaxNLIteration');
+      maxNlField.Value = 25;
+      cfgEdited = app.collectConfiguration();
+      testCase.verifyEqual(cfgEdited.simParams.MaxNLIteration, 25);
+
+      % Loading simparam.xml populates both compulsory and Advanced parameters
+      mbSim = fullfile(gres_root(), 'Tests', 'MandelBiot', 'Input', 'simparam.xml');
+      app.loadXmlFile(mbSim);
+      cfgLoaded = app.collectConfiguration();
+      testCase.verifyEqual(cfgLoaded.simParams.Start, 0, 'AbsTol', 1e-12);
+      testCase.verifyEqual(cfgLoaded.simParams.End, 5.01, 'AbsTol', 1e-12);
+      testCase.verifyEqual(cfgLoaded.simParams.MaxNLIteration, 10, 'AbsTol', 1e-12);
+      testCase.verifyEqual(cfgLoaded.simParams.RelativeTolerance, 1e-8, 'AbsTol', 1e-12);
+
+      % No Include Geometry checkbox exists and Mesh Type dropdown is directly usable
+      appVal = gresUI('Visible', false);
+      cleanupVal = onCleanup(@() delete(appVal));
+      allBoxes = findobj(appVal.Figure, 'Type', 'uicheckbox');
+      testCase.verifyFalse(any(strcmp(string({allBoxes.Text}), "Include Geometry")));
+      meshLbl = findobj(appVal.Figure, 'Type', 'uilabel', 'Text', 'Mesh Type *:');
+      testCase.verifyNotEmpty(meshLbl);
+      meshDrop = findobj(meshLbl(1).Parent, 'Type', 'uidropdown');
+      testCase.verifyEqual(string(meshDrop(1).Enable), "on");
+
+      meshDrop(1).Value = 'meshFile';
+      meshDrop(1).ValueChangedFcn([], []);
+      testCase.verifyNotEmpty(findobj(meshLbl(1).Parent.Parent, 'Type', 'uilabel', 'Text', 'meshFile'));
+      meshDrop(1).Value = 'BlockStructuredMesh';
+      meshDrop(1).ValueChangedFcn([], []);
+      testCase.verifyNotEmpty(findobj(meshLbl(1).Parent.Parent, 'Type', 'uilabel', 'Text', 'depth'));
+      meshDrop(1).Value = 'StructuredMesh';
+      meshDrop(1).ValueChangedFcn([], []);
+
+      % Validation fails on fresh app for Start, Geometry, BoundaryConditions, and Materials
+      [ok0, miss0] = appVal.validateInputs();
+      testCase.verifyFalse(ok0);
+      testCase.verifyTrue(any(miss0 == "SimulationParameters.Start"));
+      testCase.verifyTrue(any(startsWith(miss0, "Domain#1.Geometry.")));
+      testCase.verifyTrue(any(contains(miss0, "Domain#1.BoundaryConditions")));
+      testCase.verifyTrue(any(contains(miss0, "Domain#1.Materials")));
+
+      tmpOut = [tempname '.xml'];
+      testCase.verifyError(@() appVal.exportToPath(tmpOut, 'unified'), 'gresUI:ValidationFailed');
+
+      % Filling SimParams + Geometry still fails until Materials and at least one BC are provided
+      appVal.loadXmlFile(mbSim);
+      appVal.setGeometry('StructuredMesh', struct('NX', 2, 'NY', 2, 'NZ', 2, 'LX', [0 1], 'LY', [0 1], 'LZ', [0 1]), 1);
+      [ok1, miss1] = appVal.validateInputs();
+      testCase.verifyFalse(ok1);
+      testCase.verifyFalse(any(startsWith(miss1, "SimulationParameters.")));
+      testCase.verifyFalse(any(startsWith(miss1, "Domain#1.Geometry.")));
+      testCase.verifyTrue(any(contains(miss1, "Domain#1.BoundaryConditions")));
+      testCase.verifyTrue(any(contains(miss1, "Domain#1.Materials")));
+
+      % Adding Fluid and one BC makes validation pass
+      appVal.setFluid(struct('specificWeight', 0, 'compressibility', 4.4e-7, 'dynamicViscosity', 1e-3), 1);
+      appVal.addBoundaryCondition(struct('name', "botP", 'type', "dirichlet", 'field', "surface", ...
+        'variable', "pressure", 'entityListType', "tags", 'entityList', "1", ...
+        'BCevent', struct('time', 0, 'value', 0)), 1);
+      [ok2, miss2] = appVal.validateInputs();
+      testCase.verifyTrue(ok2);
+      testCase.verifyEmpty(miss2);
     end
 
   end

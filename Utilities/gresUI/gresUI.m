@@ -33,6 +33,7 @@ classdef gresUI < handle
     StatusLabel
 
     SimSection
+    SimAdvancedSection
     DomainsSection
     DomainsListGrid
     InterfacesSection
@@ -45,6 +46,7 @@ classdef gresUI < handle
 
     % Global parameter control maps
     SimControls = struct()
+    SimAdvancedControls = struct()
     SchemeControls = struct()
     OutputControls = struct()
     RestartControls = struct()
@@ -117,8 +119,6 @@ classdef gresUI < handle
         domIdx = 1;
       end
       domId = obj.DomainCards{domIdx}.Id;
-      obj.DomainCards{domIdx}.GeomEnableBox.Value = true;
-      obj.onDomainGeomEnableChanged(domId);
       obj.DomainCards{domIdx}.GeomModeDropdown.Value = char(string(geomType));
       obj.onDomainGeomModeChanged(domId);
       obj.DomainCards{domIdx}.GeomControls = applyStructToGroup(obj.DomainCards{domIdx}.GeomControls, paramsStruct);
@@ -374,18 +374,23 @@ classdef gresUI < handle
       end
     end
 
-    function [isValid, missingList] = validateInputs(obj, opts)
-      arguments
-        obj
-        opts.RequireGeometry (1,1) logical = false
-      end
-
+    function [isValid, missingList] = validateInputs(obj)
       missingList = string.empty;
 
       [okSim, missSim] = validateControlGroup(obj.SimControls);
       if ~okSim
         missingList = [missingList, "SimulationParameters." + missSim];
         obj.setSectionCollapsed(obj.SimSection, false);
+      end
+      if ~isempty(fieldnames(obj.SimAdvancedControls))
+        [okSimAdv, missSimAdv] = validateControlGroup(obj.SimAdvancedControls);
+        if ~okSimAdv
+          missingList = [missingList, "SimulationParameters." + missSimAdv];
+          obj.setSectionCollapsed(obj.SimSection, false);
+          if ~isempty(obj.SimAdvancedSection)
+            obj.setSectionCollapsed(obj.SimAdvancedSection, false);
+          end
+        end
       end
 
       nDom = numel(obj.DomainCards);
@@ -394,34 +399,48 @@ classdef gresUI < handle
         domPrefix = sprintf('Domain#%d.', d);
         expandDomain = false;
 
-        if opts.RequireGeometry && ~dc.GeomEnableBox.Value
-          missingList(end+1) = string([domPrefix 'Geometry (required to run simulation)']); %#ok<AGROW>
+        [okG, missG] = validateControlGroup(dc.GeomControls);
+        if ~okG
+          missingList = [missingList, domPrefix + "Geometry." + missG]; %#ok<AGROW>
           obj.setSectionCollapsed(dc.GeomSection, false);
           expandDomain = true;
-        elseif dc.GeomEnableBox.Value
-          [okG, missG] = validateControlGroup(dc.GeomControls);
-          if ~okG
-            missingList = [missingList, domPrefix + "Geometry." + missG]; %#ok<AGROW>
-            obj.setSectionCollapsed(dc.GeomSection, false);
-            expandDomain = true;
-          end
         end
 
-        for b = 1:numel(dc.BCCards)
-          bc = dc.BCCards{b};
-          [okB, missB] = validateControlGroup(bc.Controls);
-          if ~okB
-            missingList = [missingList, sprintf('%sBC#%d.%s', domPrefix, b, strjoin(missB, ','))]; %#ok<AGROW>
-            obj.setSectionCollapsed(dc.BoundariesSection, false);
-            expandDomain = true;
-          end
-          for e = 1:numel(bc.Events)
-            [okE, missE] = validateControlGroup(bc.Events{e}.Controls);
-            if ~okE
-              missingList = [missingList, sprintf('%sBC#%d.Event#%d.%s', domPrefix, b, e, strjoin(missE, ','))]; %#ok<AGROW>
+        if isempty(dc.BCCards)
+          missingList(end+1) = string([domPrefix 'BoundaryConditions (at least one BC required)']); %#ok<AGROW>
+          obj.setSectionCollapsed(dc.BoundariesSection, false);
+          expandDomain = true;
+        else
+          for b = 1:numel(dc.BCCards)
+            bc = dc.BCCards{b};
+            [okB, missB] = validateControlGroup(bc.Controls);
+            if ~okB
+              missingList = [missingList, sprintf('%sBC#%d.%s', domPrefix, b, strjoin(missB, ','))]; %#ok<AGROW>
               obj.setSectionCollapsed(dc.BoundariesSection, false);
               expandDomain = true;
             end
+            for e = 1:numel(bc.Events)
+              [okE, missE] = validateControlGroup(bc.Events{e}.Controls);
+              if ~okE
+                missingList = [missingList, sprintf('%sBC#%d.Event#%d.%s', domPrefix, b, e, strjoin(missE, ','))]; %#ok<AGROW>
+                obj.setSectionCollapsed(dc.BoundariesSection, false);
+                expandDomain = true;
+              end
+            end
+          end
+        end
+
+        if ~dc.FluidEnableBox.Value && isempty(dc.SolidCards)
+          missingList(end+1) = string([domPrefix 'Materials (at least one material required)']); %#ok<AGROW>
+          obj.setSectionCollapsed(dc.MaterialsSection, false);
+          expandDomain = true;
+        end
+        if dc.FluidEnableBox.Value
+          [okFl, missFl] = validateControlGroup(dc.FluidControls);
+          if ~okFl
+            missingList = [missingList, sprintf('%sMaterials.Fluid.%s', domPrefix, strjoin(missFl, ','))]; %#ok<AGROW>
+            obj.setSectionCollapsed(dc.MaterialsSection, false);
+            expandDomain = true;
           end
         end
 
@@ -543,7 +562,9 @@ classdef gresUI < handle
 
     function cfg = collectConfiguration(obj)
       cfg = struct();
-      cfg.simParams = collectGroupValues(obj.SimControls, false);
+      cfg.simParams = mergeStructFields( ...
+        collectGroupValues(obj.SimControls, true), ...
+        collectGroupValues(obj.SimAdvancedControls, false));
 
       cfg.solutionScheme = struct( ...
         'name', obj.CurrentSchemeName, ...
@@ -563,11 +584,9 @@ classdef gresUI < handle
         end
         dEntry.solver = sol;
 
-        if dc.GeomEnableBox.Value
-          dEntry.geometry = struct( ...
-            'type', string(dc.GeomModeDropdown.Value), ...
-            'params', collectGroupValues(dc.GeomControls, true));
-        end
+        dEntry.geometry = struct( ...
+          'type', string(dc.GeomModeDropdown.Value), ...
+          'params', collectGroupValues(dc.GeomControls, true));
 
         mat = struct();
         hasMat = false;
@@ -681,7 +700,7 @@ classdef gresUI < handle
     end
 
     function [writtenFiles, scriptPath] = exportToPath(obj, outputPath, mode)
-      [isValid, missingList] = obj.validateInputs('RequireGeometry', false);
+      [isValid, missingList] = obj.validateInputs();
       if ~isValid
         error('gresUI:ValidationFailed', ...
           'Cannot export XML. Missing/invalid compulsory fields: %s', strjoin(missingList, ', '));
@@ -715,7 +734,7 @@ classdef gresUI < handle
     end
 
     function solver = runSimulation(obj, targetDir)
-      [isValid, missingList] = obj.validateInputs('RequireGeometry', true);
+      [isValid, missingList] = obj.validateInputs();
       if ~isValid
         error('gresUI:ValidationFailed', ...
           'Cannot run simulation. Missing/invalid compulsory fields: %s', strjoin(missingList, ', '));
@@ -1082,13 +1101,35 @@ classdef gresUI < handle
     end
 
     function buildSimParamsSection(obj, rowIdx)
-      hasReq = any([obj.Schema.simParams.required]);
+      isReq = [obj.Schema.simParams.required];
+      hasReq = any(isReq);
       titleStr = "Simulation Parameters";
       if hasReq
         titleStr = titleStr + " *";
       end
       obj.SimSection = obj.createCollapsibleSection(obj.ScrollGrid, rowIdx, titleStr, ~hasReq, 0);
-      obj.SimControls = obj.populateParamRows(obj.SimSection.BodyGrid, obj.Schema.simParams, @() [], obj.SimSection.Tint);
+      reqParams = obj.Schema.simParams(isReq);
+      advParams = obj.Schema.simParams(~isReq);
+
+      if isempty(advParams)
+        obj.SimControls = obj.populateParamRows(obj.SimSection.BodyGrid, reqParams, @() [], obj.SimSection.Tint);
+        obj.SimAdvancedSection = [];
+        obj.SimAdvancedControls = struct();
+      else
+        sGrid = obj.SimSection.BodyGrid;
+        sGrid.RowHeight = {'fit', 'fit'};
+        sGrid.RowSpacing = 6;
+
+        reqGrid = uigridlayout(sGrid, [1, 1]);
+        reqGrid.Layout.Row = 1;
+        reqGrid.Padding = [0, 0, 0, 0];
+        reqGrid.BackgroundColor = obj.SimSection.Tint;
+        obj.SimControls = obj.populateParamRows(reqGrid, reqParams, @() [], obj.SimSection.Tint);
+
+        obj.SimAdvancedSection = obj.createCollapsibleSection(sGrid, 2, "Advanced", true, 1);
+        obj.SimAdvancedControls = obj.populateParamRows( ...
+          obj.SimAdvancedSection.BodyGrid, advParams, @() [], obj.SimAdvancedSection.Tint);
+      end
     end
 
     function buildDomainsSection(obj, rowIdx)
@@ -1304,37 +1345,33 @@ classdef gresUI < handle
       rmBtn = createDeleteButton(bar, 'Remove Domain', @(~,~) obj.removeDomainById(domId));
       rmBtn.Layout.Column = 2;
 
-      % Row 2: Geometry (Mesh) — Depth 2 Yellow
-      geomSec = obj.createCollapsibleSection(bodyGrid, 2, "Geometry (Mesh)", true, 2);
+      % Row 2: Geometry (Mesh) * — Depth 2 Yellow
+      geomSec = obj.createCollapsibleSection(bodyGrid, 2, "Geometry (Mesh) *", false, 2);
       gGrid = geomSec.BodyGrid;
       gGrid.RowHeight = {'fit', 'fit'};
       gGrid.RowSpacing = 6;
 
-      gHdr = uigridlayout(gGrid, [1, 3]);
+      gHdr = uigridlayout(gGrid, [1, 2]);
       gHdr.Layout.Row = 1;
-      gHdr.ColumnWidth = {'fit', 'fit', '1x'};
+      gHdr.ColumnWidth = {'fit', '1x'};
       gHdr.Padding = [0, 0, 0, 0];
       gHdr.BackgroundColor = geomSec.Tint;
 
-      gEnBox = uicheckbox(gHdr, 'Text', 'Include Geometry', 'Value', false, ...
-        'FontWeight', 'bold', 'ValueChangedFcn', @(~,~) obj.onDomainGeomEnableChanged(domId));
-      gEnBox.Layout.Column = 1;
-
-      gModeLbl = uilabel(gHdr, 'Text', 'Mesh Type:');
-      gModeLbl.Layout.Column = 2;
+      gModeLbl = uilabel(gHdr, 'Text', 'Mesh Type *:', 'FontWeight', 'bold');
+      gModeLbl.Layout.Column = 1;
 
       geomModes = cellstr([obj.Schema.geometry.name]);
       gModeDrop = uidropdown(gHdr, 'Items', geomModes, 'Value', geomModes{1}, ...
         'ValueChangedFcn', @(~,~) obj.onDomainGeomModeChanged(domId));
-      gModeDrop.Layout.Column = 3;
+      gModeDrop.Layout.Column = 2;
 
       gRows = uigridlayout(gGrid, [1, 1]);
       gRows.Layout.Row = 2;
       gRows.Padding = [0, 0, 0, 0];
       gRows.BackgroundColor = geomSec.Tint;
 
-      % Row 3: Boundary Conditions — Depth 2 Yellow
-      bcSec = obj.createCollapsibleSection(bodyGrid, 3, "Boundary Conditions", true, 2);
+      % Row 3: Boundary Conditions * — Depth 2 Yellow
+      bcSec = obj.createCollapsibleSection(bodyGrid, 3, "Boundary Conditions *", false, 2);
       bGrid = bcSec.BodyGrid;
       bGrid.RowHeight = {'fit', 'fit'};
       bGrid.RowSpacing = 6;
@@ -1350,8 +1387,8 @@ classdef gresUI < handle
         'ButtonPushedFcn', @(~,~) obj.appendBCCard(domId));
       addBcBtn.Layout.Row = 2;
 
-      % Row 4: Materials — Depth 2 Yellow
-      matSec = obj.createCollapsibleSection(bodyGrid, 4, "Materials", true, 2);
+      % Row 4: Materials * — Depth 2 Yellow
+      matSec = obj.createCollapsibleSection(bodyGrid, 4, "Materials *", false, 2);
       mGrid = matSec.BodyGrid;
       mGrid.RowHeight = {'fit', 'fit', 'fit', 'fit'};
       mGrid.RowSpacing = 6;
@@ -1411,7 +1448,6 @@ classdef gresUI < handle
         'CardSection', cardSec, ...
         'RemoveBtn', rmBtn, ...
         'GeomSection', geomSec, ...
-        'GeomEnableBox', gEnBox, ...
         'GeomModeDropdown', gModeDrop, ...
         'GeomRowsGrid', gRows, ...
         'GeomControls', struct(), ...
@@ -1439,7 +1475,6 @@ classdef gresUI < handle
 
       obj.DomainCards{end+1} = dc;
       obj.onDomainGeomModeChanged(domId);
-      obj.onDomainGeomEnableChanged(domId);
       obj.onDomainFluidEnableChanged(domId);
       obj.onDomainSolverChanged(domId);
     end
@@ -1601,20 +1636,6 @@ classdef gresUI < handle
             vw.Value = vw.Items{1};
           end
         end
-      end
-    end
-
-    function onDomainGeomEnableChanged(obj, domId)
-      idx = obj.findCardIndex(obj.DomainCards, domId);
-      dc = obj.DomainCards{idx};
-      isOn = dc.GeomEnableBox.Value;
-      dc.GeomModeDropdown.Enable = boolOnOff(isOn);
-      if isOn
-        dc.GeomRowsGrid.Visible = 'on';
-        dc.GeomSection.BodyGrid.RowHeight{2} = 'fit';
-      else
-        dc.GeomRowsGrid.Visible = 'off';
-        dc.GeomSection.BodyGrid.RowHeight{2} = 0;
       end
     end
 
@@ -2500,7 +2521,7 @@ classdef gresUI < handle
     end
 
     function onExportClicked(obj)
-      [isValid, ~] = obj.validateInputs('RequireGeometry', false);
+      [isValid, ~] = obj.validateInputs();
       if ~isValid
         return;
       end
@@ -2524,7 +2545,7 @@ classdef gresUI < handle
     end
 
     function onRunClicked(obj)
-      [isValid, ~] = obj.validateInputs('RequireGeometry', true);
+      [isValid, ~] = obj.validateInputs();
       if ~isValid
         return;
       end
@@ -2567,9 +2588,9 @@ classdef gresUI < handle
 
     function resetDomainContent(obj, domIdx)
       dc = obj.DomainCards{domIdx};
-      dc.GeomEnableBox.Value = false;
-      obj.onDomainGeomEnableChanged(dc.Id);
+      dc.GeomModeDropdown.Value = char(obj.Schema.geometry(1).name);
       obj.DomainCards{domIdx} = dc;
+      obj.onDomainGeomModeChanged(dc.Id);
       obj.clearDomainMaterials(domIdx);
       obj.clearDomainBoundaries(domIdx);
     end
@@ -2620,6 +2641,7 @@ classdef gresUI < handle
 
     function applySimParamsStruct(obj, spStruct)
       obj.SimControls = applyStructToGroup(obj.SimControls, spStruct);
+      obj.SimAdvancedControls = applyStructToGroup(obj.SimAdvancedControls, spStruct);
       if isfield(spStruct, 'LinearSolver') && isstruct(spStruct.LinearSolver)
         obj.applyLinearSolverStruct(spStruct.LinearSolver);
       end
