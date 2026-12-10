@@ -955,7 +955,7 @@ classdef SolidMechanicsContact < MortarContinuity
   methods (Static)
 
     function var = getCoupledVariables()
-      var = Poromechanics.getField();
+      var = "displacements";
     end
 
   end

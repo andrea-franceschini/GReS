@@ -16,7 +16,8 @@ function [A] = Compute(obj,A,symMat,varargin)
 
    % Propagate jump nonlinearity, freeze recyclable blocks, and apply Ruiz scaling
    A = obj.applyRuizWithFreeze(A, obj.innerPrec, uBlk, jBlk, ...
-      @(mf, aux) obj.coupledJumpBlocks(mf, aux), @(aux) obj.areJumpBlocksLinear(aux));
+      @(mf, aux) obj.coupledJumpBlocks(mf, aux), ...
+      @(aux) linearSolver.areBlocksLinear(obj.model, obj.blockInfo(aux)));
 
    % Propagate sliced Ruiz scaling and compute factorization of the jump blocks
    obj.FSAI.Ruiz = obj.Ruiz.slice(jBlk);

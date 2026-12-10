@@ -289,12 +289,10 @@ classdef (Abstract) SinglePhaseFlow < PhysicsSolver
       dlw = 0.0;
     end
 
-  end
-
-  methods (Static)
-    function out = getField()
+    function out = getField(~)
       out = "pressure";
     end
+
   end
 
 end

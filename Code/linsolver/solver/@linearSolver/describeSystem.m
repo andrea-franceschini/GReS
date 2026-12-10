@@ -23,6 +23,7 @@ function info = describeSystem(model, verbose)
                           'interfId', []), 1, nTotalBlocks);
    domVarOffsets = zeros(nDom, 1);
    totalVars = 0;
+   solverTrees = cell(1, nDom);
 
    for iD = 1:nDom
       dom = domains(iD);
@@ -30,6 +31,14 @@ function info = describeSystem(model, verbose)
       nV = nDomVars(iD);
       varNames = dofm.getVariableNames();
       domVarOffsets(iD) = totalVars;
+
+      nSolvs = numel(dom.solverNames);
+      domTrees = repmat(struct('name', "", 'fields', strings(1, 0), 'children', struct([])), 1, nSolvs);
+      for sIdx = 1:nSolvs
+         sName = dom.solverNames(sIdx);
+         domTrees(sIdx) = buildSolverTree(dom.getPhysicsSolver(sName), sName);
+      end
+      solverTrees{iD} = domTrees;
 
       for v = 1:nV
          varName = string(varNames(v));
@@ -88,18 +97,7 @@ function info = describeSystem(model, verbose)
          dom = domains(iD);
          dofm = dom.dofm;
          offset = domVarOffsets(iD);
-
-         for sIdx = 1:numel(dom.solverNames)
-            sName = dom.solverNames(sIdx);
-            solvObj = dom.getPhysicsSolver(sName);
-            fields = string(solvObj.getField());
-            if numel(fields) > 1
-               blkIds = offset + arrayfun(@(f) dofm.getVariableId(f), fields);
-               blkStr = strjoin(arrayfun(@(idx) sprintf('(%d,%d)', idx, idx), blkIds, 'UniformOutput', false), ', ');
-               couplings{end+1} = sprintf('Blocks %s: Domain %d coupled (%s: %s)', ...
-                  blkStr, iD, sName, strjoin(fields, ', ')); %#ok<AGROW>
-            end
-         end
+         couplings = collectTreeCouplings(solverTrees{iD}, iD, dofm, offset, couplings);
       end
 
       for b = find([blocks.kind] == "interface")
@@ -121,6 +119,7 @@ function info = describeSystem(model, verbose)
    info.blocks = blocks;
    info.rawBlocks = blocks;
    info.varBlocks = blocks([blocks.kind] == "variable");
+   info.solverTrees = solverTrees;
    info.couplings = couplings;
 
    if verbose
@@ -134,6 +133,17 @@ function info = describeSystem(model, verbose)
          else
             fprintf('Block (%d,%d): Interface (%s) [DoFs: %d, variable: "%s"]\n', ...
                b, b, blk.solverType, blk.nDof, blk.varName);
+         end
+      end
+
+      hasNested = any(cellfun(@(t) any(arrayfun(@(n) ~isempty(n.children), t)), solverTrees));
+      if hasNested
+         fprintf('\nDomain Physics Trees:\n');
+         for iD = 1:nDom
+            fprintf(' Domain %d:\n', iD);
+            for sIdx = 1:numel(solverTrees{iD})
+               printSolverTree(solverTrees{iD}(sIdx), '   ', true, true);
+            end
          end
       end
 
@@ -152,5 +162,55 @@ function id = findDomainId(domains, targetDom)
       id = targetDom.id;
    else
       id = find(domains == targetDom, 1);
+   end
+end
+
+function node = buildSolverTree(solvObj, nameOverride)
+   if nargin >= 2 && ~isempty(nameOverride)
+      name = string(nameOverride);
+   else
+      name = string(class(solvObj));
+   end
+   fields = string(solvObj.getField());
+   sub = solvObj.getSubSolvers();
+   children = repmat(struct('name', "", 'fields', strings(1, 0), 'children', struct([])), 1, numel(sub));
+   for k = 1:numel(sub)
+      children(k) = buildSolverTree(sub{k});
+   end
+   node = struct('name', name, 'fields', fields, 'children', children);
+end
+
+function couplings = collectTreeCouplings(nodes, domId, dofm, offset, couplings)
+   for k = 1:numel(nodes)
+      node = nodes(k);
+      if numel(node.fields) > 1
+         blkIds = offset + arrayfun(@(f) dofm.getVariableId(f), node.fields);
+         blkStr = strjoin(arrayfun(@(idx) sprintf('(%d,%d)', idx, idx), blkIds, 'UniformOutput', false), ', ');
+         couplings{end+1} = sprintf('Blocks %s: Domain %d coupled (%s: %s)', ...
+            blkStr, domId, node.name, strjoin(node.fields, ', ')); %#ok<AGROW>
+      end
+      if ~isempty(node.children)
+         couplings = collectTreeCouplings(node.children, domId, dofm, offset, couplings);
+      end
+   end
+end
+
+function printSolverTree(node, prefix, isLast, isRoot)
+   if isRoot
+      fprintf('%s%s (%s)\n', prefix, node.name, strjoin(node.fields, ', '));
+      childPrefix = prefix;
+   else
+      if isLast
+         branch = '\- ';
+         childPrefix = [prefix, '   '];
+      else
+         branch = '|- ';
+         childPrefix = [prefix, '|  '];
+      end
+      fprintf('%s%s%s (%s)\n', prefix, branch, node.name, strjoin(node.fields, ', '));
+   end
+   nChild = numel(node.children);
+   for k = 1:nChild
+      printSolverTree(node.children(k), childPrefix, k == nChild, false);
    end
 end

@@ -166,7 +166,8 @@ classdef RACP < preconditioner
          idxMain = obj.getKindBlocks("variable");
          idxSupp = obj.getKindBlocks("interface");
          blocks = obj.getChildFreezeBlocks(obj.innerPrec, idxMain, idxSupp, ...
-            @(mf, aux) obj.coupledInterfaces(mf, aux), @(aux) obj.areInterfacesLinear(aux));
+            @(mf, aux) obj.coupledInterfaces(mf, aux), ...
+            @(aux) linearSolver.areBlocksLinear(obj.model, obj.blockInfo(aux)));
       end
 
       % Build timing tree including inner preconditioner
@@ -184,19 +185,6 @@ classdef RACP < preconditioner
       function coupled = coupledInterfaces(obj, mainFreeze, idxSupp)
          freezeVars = unique([obj.blockInfo(mainFreeze).varName]);
          coupled = idxSupp(ismember([obj.blockInfo(idxSupp).varName], freezeVars));
-      end
-
-      % Check whether all specified interface blocks have linear constraints
-      function isLin = areInterfacesLinear(obj, intBlocks)
-         isLin = true;
-         for i = intBlocks
-            blk = obj.blockInfo(i);
-            interf = obj.model.interfaces(blk.interfId);
-            if ~interf.getConstraint(blk.solverType).isLinear()
-               isLin = false;
-               return;
-            end
-         end
       end
 
       % Apply the left preconditioner

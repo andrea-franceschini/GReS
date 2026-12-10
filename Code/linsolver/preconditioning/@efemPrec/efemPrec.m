@@ -105,7 +105,8 @@ classdef efemPrec < preconditioner
          uBlk = obj.getPhysicsBlocks("displacements");
          jBlk = obj.getVarBlocks("fractureJump");
          blocks = obj.getChildFreezeBlocks(obj.innerPrec, uBlk, jBlk, ...
-            @(mf, aux) obj.coupledJumpBlocks(mf, aux), @(aux) obj.areJumpBlocksLinear(aux));
+            @(mf, aux) obj.coupledJumpBlocks(mf, aux), ...
+            @(aux) linearSolver.areBlocksLinear(obj.model, obj.blockInfo(aux)));
       end
 
       % Delegate system rate scaling to inner mechanics preconditioner
@@ -130,24 +131,6 @@ classdef efemPrec < preconditioner
       function coupled = coupledJumpBlocks(obj, mainFreeze, jBlk)
          mfDoms = unique([obj.blockInfo(mainFreeze).domainId]);
          coupled = jBlk(ismember([obj.blockInfo(jBlk).domainId], mfDoms));
-      end
-
-      % Check whether all specified fractureJump domain solvers are linear
-      function isLin = areJumpBlocksLinear(obj, jBlocks)
-         isLin = true;
-         for j = jBlocks
-            blk = obj.blockInfo(j);
-            dom = obj.model.domains(blk.domainId);
-            solver = dom.getPhysicsSolver(blk.solverType);
-            if isa(solver, "BiotFullyCoupled")
-               isLin = solver.getMechSolver().isLinear();
-            else
-               isLin = solver.isLinear();
-            end
-            if ~isLin
-               return;
-            end
-         end
       end
 
       % Apply the left preconditioner

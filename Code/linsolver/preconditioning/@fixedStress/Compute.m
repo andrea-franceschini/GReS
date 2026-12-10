@@ -45,11 +45,17 @@ function A = Compute(obj, A, symMat, varargin)
    for b = pBlkVar
       blk = obj.blockInfo(b);
       dom = obj.domain(blk.domainId);
-      solver = dom.getPhysicsSolver(blk.solverType);
+      solvObj = dom.getPhysicsSolver(blk.solverType);
 
-      % Skip pure-flow domains that are not coupled to mechanics
-      if ~isa(solver, "BiotFullyCoupled") && blk.solverType ~= "GenericSolver"
-         continue;
+      % Locate Biot coupling solver anywhere in the domain tree (skip pure-flow domains)
+      if blk.solverType == "GenericSolver"
+         solver = solvObj;
+      else
+         found = linearSolver.findSolvers(solvObj, "BiotFullyCoupled");
+         if isempty(found)
+            continue;
+         end
+         solver = found{1};
       end
 
       % Compute domain fixed-stress relaxation matrix R = int (b^2 / K_dr) Np' Np

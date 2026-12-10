@@ -412,6 +412,10 @@ classdef Sedimentation < PhysicsSolver
     function out = isLinear(obj)
       out = false;
     end
+
+    function out = getField(~)
+      out = "pressure";
+    end
   end
 
   methods (Access = private)
@@ -733,10 +737,6 @@ classdef Sedimentation < PhysicsSolver
         void(hasIm) = voidIt1(hasIm);
         void = real(void);
       end
-    end
-
-    function out = getField()
-      out = "pressure";
     end
 
     function out = isSymmetric()

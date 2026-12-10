@@ -329,12 +329,10 @@ classdef Poisson < PhysicsSolver
       function out = isSymmetric(obj)
         out = true;
       end
-    end
 
-    methods (Static)
-      function out = getField()
-      out = "u";
+      function out = getField(~)
+        out = "u";
+      end
     end
-  end
 end
 

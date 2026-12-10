@@ -89,7 +89,7 @@ classdef BiotFullyCoupled < PhysicsSolver
     function computeMat(obj)
 
       % call method according to the discretization technique chosen
-      if isempty(obj.Q) || ~isLinear(obj)
+      if isempty(obj.Q)
         computeMatBiot(obj)
       end
     end
@@ -380,19 +380,23 @@ classdef BiotFullyCoupled < PhysicsSolver
 
 
     function out = isLinear(obj)
-      out = true;
+      out = obj.mechSolver.isLinear() && obj.flowSolver.isLinear();
     end
 
     function out = getFlowScheme(obj)
       out = obj.flowSolver.typeDiscretization;
     end
+
+    function out = getField(obj)
+      out = [obj.mechSolver.getField(), obj.flowSolver.getField()];
+    end
+
+    function sub = getSubSolvers(obj)
+      sub = {obj.mechSolver, obj.flowSolver};
+    end
   end
 
   methods (Static)
-
-    function out = getField()
-      out = [Poromechanics.getField(), SinglePhaseFlow.getField()];
-    end
 
     function out = isSymmetric()
       out = false;

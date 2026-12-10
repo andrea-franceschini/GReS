@@ -175,7 +175,7 @@ classdef FluxContinuity < Constraint
     end
 
     function fld = getCoupledField(~)
-      fld = SinglePhaseFlow.getField();
+      fld = "pressure";
     end
   end
 

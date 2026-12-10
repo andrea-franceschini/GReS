@@ -369,6 +369,10 @@ classdef TwoPhaseFlow < SinglePhaseFlowFVTPFA
       end
     end
 
+    function out = getField(~)
+      out = ["pressure","saturation"];
+      % saturation of the wetting phase
+    end
 
   end
 
@@ -437,18 +441,6 @@ classdef TwoPhaseFlow < SinglePhaseFlowFVTPFA
     end
 
   end
-
-
-
-
-
-  methods (Static)
-    function out = getField()
-      out = ["pressure","saturation"];
-      % saturation of the wetting phase
-    end
-  end
-
 
 end
 

@@ -216,49 +216,12 @@ classdef fixedStress < preconditioner
       end
 
       function isLin = isMechLinear(obj)
-         % Set to true, if one domain says it is not then exit
-         isLin = true;
-
-         domains = obj.getVarBlocks("displacements");
-         interfaces = intersect(obj.getPhysicsBlocks(["displacements", "fractureJump"]), obj.getKindBlocks("interface"));
-
          if obj.isParentAugmentationNonlinear
             isLin = false;
             return;
          end
-
-         % Loop over the interfaces
-         for i = interfaces
-            blk = obj.blockInfo(i);
-            interf = obj.model.interfaces(blk.interfId);
-
-            % Ask if the constraint is currently linear
-            isLin = interf.getConstraint(blk.solverType).isLinear();
-
-            % Fast exit if false
-            if isLin == false
-               return;
-            end
-         end
-
-         % Loop over the domains
-         for d = domains
-            % Get the physics solver
-            dom = obj.domain(obj.blockInfo(d).domainId);
-            mSolver = dom.getPhysicsSolver(obj.blockInfo(d).solverType);
-            
-            % Ask if it is currently linear
-            if isa(mSolver, "BiotFullyCoupled")
-               isLin = mSolver.getMechSolver().isLinear();
-            else
-               isLin = mSolver.isLinear();
-            end
-
-            % Fast exit if false
-            if isLin == false
-               return;
-            end
-         end
+         mechBlk = obj.getPhysicsBlocks(["displacements", "fractureJump"]);
+         isLin = linearSolver.areBlocksLinear(obj.model, obj.blockInfo(mechBlk));
       end
    end
 end
