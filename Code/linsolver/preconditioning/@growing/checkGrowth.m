@@ -21,6 +21,9 @@ function x0 = checkGrowth(obj, linsolver, b)
       % the new size
       if newDiff > 0
          x0 = [x0; zeros(newDiff, 1)];
+         if ~isempty(obj.blockInfo)
+            obj.blockInfo(1).nDof = newProbSize;
+         end
          gresLog().log(3, 'changed size from %d to %d\n', oldProbSize, newProbSize);
       end
    end

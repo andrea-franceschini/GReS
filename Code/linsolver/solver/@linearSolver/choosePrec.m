@@ -1,4 +1,4 @@
-function [Prec,ChronosFlag,scalingFlag] = choosePrec(obj,debugflag,model,simparams,physname)
+function [Prec,ChronosFlag,scalingFlag] = choosePrec(obj,debugflag,model,simparams,~)
    
    % Initialize the Chronos and scaling flags
    ChronosFlag = false;
@@ -7,21 +7,26 @@ function [Prec,ChronosFlag,scalingFlag] = choosePrec(obj,debugflag,model,simpara
    sys = obj.systemInfo;
    multiDomFlag = (numel(model.domains) > 1);
 
-   % Determine whether multiple physical fields are active
-   if isempty(physname)
-      physname = [sys.varBlocks.varName];
-   end
-   uPhys = unique(string(physname));
+   % Determine whether multiple physical fields are active within the scoped system
+   uPhys = unique([sys.varBlocks.varName]);
    multiPhysFlag = numel(uPhys) > 1;
-   if multiDomFlag
-      multiPhysFlag = multiPhysFlag || (max(arrayfun(@(x) x.dofm.getNumberOfVariables(), model.domains)) > 1);
+
+   % Fall back to MATLAB direct solver for the whole system if any field is unsupported
+   supportedVars = unique([aAMG.SupportedVariables, growing.SupportedVariables, ...
+                           CPR.SupportedVariables, efemPrec.SupportedVariables]);
+   unsupportedVars = uPhys(~ismember(lower(uPhys), lower(supportedVars)));
+   if ~isempty(unsupportedVars)
+      gresLog().warning(3, sprintf('Unsupported field(s) for preconditioning (%s), falling back to MATLAB solver', ...
+         strjoin(unsupportedVars, ', ')));
+      Prec = [];
+      return;
    end
 
    % Check if it needs the growing preconditioner
    solvers = [sys.varBlocks.solverType];
    if any(contains(solvers,"Sedimentation"))
-      if ~multiPhysFlag && ~multiDomFlag
-         Prec = growing(debugflag,model,simparams,physname);
+      if ~multiPhysFlag && ~multiDomFlag && any(strcmpi(uPhys, growing.SupportedVariables))
+         Prec = growing(debugflag,model,simparams,uPhys);
          ChronosFlag = true;
          obj.useSAM = 'none';
          return;

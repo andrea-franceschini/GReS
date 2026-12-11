@@ -41,13 +41,13 @@ classdef SAM < preconditioner
       alpha = 0.5
       precJustComputed = true
       firstCompPercDegrad = 0.01
-      nSolveSinceLastComp
+      nSolveSinceLastComp = 0
       firstSolveTAfterComp = 0
 
       % Statistics
       aTimeComp = 0
       nComp = 0
-      Delta_T = zeros(2,1)
+      Delta_T = []
       cumTSolveAfterComp = 0
       tSetup = 0
       tMex = 0

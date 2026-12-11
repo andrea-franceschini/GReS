@@ -17,6 +17,10 @@ classdef aAMG < preconditioner
 %   keeps implementation details private and presents a simple interface
 %   for preconditioner creation and application.
 
+   properties (Constant)
+      SupportedVariables = ["pressure", "u", "displacements"]
+   end
+
    properties (GetAccess = public,SetAccess = private)
        % Preconditioner
       Prec = []
@@ -74,16 +78,16 @@ classdef aAMG < preconditioner
          % Store model handle
          obj.model = model;
 
-         % Get default values
-         if(contains(physname,'pressure') || contains(physname,'u'))
-            obj.phys = 0;
+         % Select default XML setup and user override section by physics
+         phys = string(physname);
+         if isscalar(phys) && any(strcmpi(phys, ["pressure", "u"]))
+            xmlSection = 'Flow';
             chronos_xml_default = fullfile(gres_root,'Code','linsolver','XML_setup','chronos_xml_setup_CFD.xml');
-         elseif(contains(physname,'displacements')) 
-            obj.phys = 1;
+         elseif isscalar(phys) && strcmpi(phys, "displacements")
+            xmlSection = 'Mechanics';
             chronos_xml_default = fullfile(gres_root,'Code','linsolver','XML_setup','chronos_xml_setup.xml');
          else
-            disp(physname);
-            error('Non supported Physics for preconditioner');
+            error('aAMG:UnsupportedPhysics', 'Unsupported physics "%s" for aAMG.', strjoin(phys, ', '));
          end
 
          % Read Defaults
@@ -104,7 +108,7 @@ classdef aAMG < preconditioner
 
          % Get user prescribed values
          obj.params.smoother.nthread = min(obj.params.smoother.nthread,obj.maxThreads);
-         obj.params = obj.getUserInput(obj.params,simparams.linSolverParams);
+         obj.params = obj.getUserInput(obj.params, simparams.linSolverParams, xmlSection);
 
          % Create inner SAM instance (activated by linearSolver when used)
          obj.SAM = SAM('none');
@@ -130,7 +134,7 @@ classdef aAMG < preconditioner
             obj.SAM.Compute([], true, obj.baseApply_L, 0);
             return;
          end
-         symm = isequal(sum(diag(symm)), size(symm, 1));
+         symm = all(logical(symm), 'all');
          if iscell(A)
             A = cell2matrix(A);
          end
@@ -202,6 +206,11 @@ classdef aAMG < preconditioner
          fprintf('-------------------------------------------------------------------\n\n');
       end
 
+      % Return supported variable names
+      function vars = getSupportedVariables(obj)
+         vars = obj.SupportedVariables;
+      end
+
       % Retrieve or compute cached unscaled test space struct array
       function TV0 = getBlockTestSpace(obj, model)
          if isempty(obj.testSpace)
@@ -217,22 +226,33 @@ classdef aAMG < preconditioner
                       'varName', cell(1, nBlk), ...
                       'domainId', cell(1, nBlk));
 
-         % Loop over all blocks of the matrix to check if the test space is
-         % to be constructed
+         % Compute rigid body modes using global centroid across all displacement domains
+         uBlks = find([obj.blockInfo.kind] == "variable" & [obj.blockInfo.varName] == "displacements");
+         if ~isempty(uBlks)
+            nU = numel(uBlks);
+            coordsCell = cell(nU, 1);
+            nNodes = zeros(nU, 1);
+            for k = 1:nU
+               coords = model.domains(obj.blockInfo(uBlks(k)).domainId(1)).grid.coordinates;
+               coordsCell{k} = coords;
+               nNodes(k) = size(coords, 1);
+            end
+            allRbm = mk_rbm_3d(vertcat(coordsCell{:}));
+            offsets = [0; cumsum(3 * nNodes)];
+            for k = 1:nU
+               b = uBlks(k);
+               TV0(b).TV = allRbm((offsets(k) + 1):offsets(k + 1), :);
+            end
+         end
+
          for b = 1:nBlk
             blk = obj.blockInfo(b);
             TV0(b).varName = blk.varName;
             TV0(b).domainId = blk.domainId;
 
-            % Interface, no Test space
             if blk.kind == "interface"
                TV0(b).TV = [];
-            % Displacements, create rigid body modes
-            elseif blk.varName == "displacements"
-               TV0(b).TV = mk_rbm_3d(model.domains(blk.domainId(1)).grid.coordinates);
-            % Fluxes, vector of ones is sufficient (will then improve as
-            % default)
-            else
+            elseif blk.varName ~= "displacements"
                TV0(b).TV = ones(blk.nDof, 1);
             end
          end
@@ -253,7 +273,7 @@ classdef aAMG < preconditioner
       end
 
       % Function to get the user input parameters for the preconditioner
-      [params] = getUserInput(obj,params,xml);
+      [params] = getUserInput(obj,params,usrInput,xmlSection);
 
       % Record hierarchy construction times from global timing variables
       function recordBuildTimes(obj, totalTime)

@@ -42,20 +42,20 @@ classdef EisenstatWalker < tolStrategy
          end
       end
 
-      function computeTol(obj, b, islinear, nonlinIter, Ruiz, backupb)
+      function computeTol(obj, b, islinear, nonlinIter, Ruiz, backupb, rowScale)
          % Compute Eisenstat-Walker Choice 2 forcing term eta_k for the current Newton step
          physNorm = obj.getPhysNorm(backupb);
          % Detect Krylov retry on the same Newton residual (same iter and RHS norm)
          isRetry = (nonlinIter == obj.lastNonlinIter && abs(physNorm - obj.lastPhysNorm) <= 1e-12 * max(1, physNorm));
 
          if islinear
-            % Solve to floor tolerance with Ruiz adjustment
+            % Solve to floor tolerance with Ruiz and row scaling adjustment
             targetTol = obj.minEtak;
             rawEtak = obj.minEtak;
             ratio = NaN;
             status = 'Linear';
 
-            obj.applyLinearRuizTol(targetTol, b, Ruiz, backupb, physNorm);
+            obj.applyLinearRuizTol(targetTol, b, Ruiz, backupb, rowScale, physNorm);
          elseif isRetry
             % Preserve tolerance on retry without altering history
             targetTol = obj.unscaledTol;

@@ -1,5 +1,5 @@
 function checkContact(obj)
-   if isequal(obj.Prec.phys, 1.1)
+   if any([obj.systemInfo.blocks.solverType] == "SolidMechanicsContact")
       if obj.solutionScheme.iterConfig ~= obj.iterConfigOld
          % If the SAM is being used then it is better to just compute it
          % wrt computing the whole preconditioner
@@ -8,8 +8,6 @@ function checkContact(obj)
          else
             obj.SAM.requestComp = true;
          end
-         obj.iterConfigOld = obj.solutionScheme.iterConfig;
-      elseif obj.solutionScheme.iterConfig < obj.iterConfigOld
          obj.iterConfigOld = obj.solutionScheme.iterConfig;
       end
    end

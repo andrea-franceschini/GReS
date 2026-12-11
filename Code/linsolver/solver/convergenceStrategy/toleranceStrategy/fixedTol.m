@@ -17,11 +17,11 @@ classdef fixedTol < tolStrategy
          end
       end
 
-      function computeTol(obj, b, islinear, nonlinIter, Ruiz, backupb)
+      function computeTol(obj, b, islinear, nonlinIter, Ruiz, backupb, rowScale)
          % Use Ruiz-adjusted linearTol on linear steps; apply alphaSafe relaxation on nonlinear steps
          if islinear
-            % Solve to nonlinear relTol with Ruiz scaling protection
-            obj.applyLinearRuizTol(obj.linearTol, b, Ruiz, backupb);
+            % Solve to nonlinear relTol with Ruiz and row scaling protection
+            obj.applyLinearRuizTol(obj.linearTol, b, Ruiz, backupb, rowScale, []);
          else
             physNorm = obj.getPhysNorm(backupb);
             obj.updateRhsNormIt0(nonlinIter, physNorm);

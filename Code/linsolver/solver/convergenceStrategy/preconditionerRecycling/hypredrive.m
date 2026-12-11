@@ -52,7 +52,7 @@ classdef hypredrive < precRecycle
       badDecisionStreak = 0
 
       % Per-solve diagnostic history
-      stats = struct('time', [], 'iter', [], 'solveT', [], ...
+      stats = struct('solveIdx', [], 'time', [], 'iter', [], 'solveT', [], ...
                      'effAgg', [], 'effContrib', [], ...
                      'stabAgg', [], 'stabContrib', [], ...
                      'score', [], 'streak', [], 'status', {{}})
@@ -88,7 +88,7 @@ classdef hypredrive < precRecycle
             linsolver.requestPrecComp = false;
             linsolver.cumTSolveAfterPrec = 0;
             obj.resetState();
-            tSetup = linsolver.stats.precCompLin(nsolve);
+            tSetup = linsolver.stats.precEffLin(nsolve);
             obj.recordObservation(iter, Tend, tSetup);
          else
             obj.recordObservation(iter, Tend, 0);
@@ -195,7 +195,7 @@ classdef hypredrive < precRecycle
             effStr = formatOptionalFloat(obj.stats.effAgg(i));
             stabStr = formatOptionalFloat(obj.stats.stabAgg(i));
             fprintf('| %.2e | %6d | %5d | %.2e | %8s | %8s | %.2e | %6d | %-15s |\n', ...
-               obj.stats.time(i), i, obj.stats.iter(i), obj.stats.solveT(i), ...
+               obj.stats.time(i), obj.stats.solveIdx(i), obj.stats.iter(i), obj.stats.solveT(i), ...
                effStr, stabStr, obj.stats.score(i), obj.stats.streak(i), obj.stats.status{i});
          end
          fprintf(sepLine);
@@ -252,9 +252,11 @@ classdef hypredrive < precRecycle
       end
 
       function recordStats(obj, linsolver, solveT, effAgg, effContrib, stabAgg, stabContrib, score, status)
-         % Record per-solve scores, hysteresis streak, and decision status for printStats
-         idx = linsolver.nSolve;
-         obj.stats.time(idx)        = linsolver.stats.timeLin(idx);
+         % Record per-solve scores, hysteresis streak, and decision status sequentially
+         nSolve = linsolver.nSolve;
+         idx = numel(obj.stats.time) + 1;
+         obj.stats.solveIdx(idx)    = nSolve;
+         obj.stats.time(idx)        = linsolver.stats.timeLin(nSolve);
          obj.stats.iter(idx)        = linsolver.params.iter;
          obj.stats.solveT(idx)      = solveT;
          obj.stats.effAgg(idx)      = effAgg;

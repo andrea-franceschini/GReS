@@ -19,8 +19,8 @@ in a nonConforming simulation.
       <LinearSolver>
          <Flow>
             <amg
-               maxNlevel="5"
-               maxCoarseSize="1000"
+               nLevMax="5"
+               maxCoarseSZ="1000"
             />
          </Flow>
       </LinearSolver>

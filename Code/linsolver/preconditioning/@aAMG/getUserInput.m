@@ -1,16 +1,10 @@
-function [params] = getUserInput(obj,params,usrInput)
+function [params] = getUserInput(~,params,usrInput,xmlSection)
 
    input = [];
    
-   % Unpack the fields and select the correct one
-   if obj.phys == 0
-      if isfield(usrInput,'Flow')
-         input = usrInput.Flow;
-      end
-   else
-      if isfield(usrInput,'Mechanics')
-         input = usrInput.Mechanics;
-      end
+   % Select the physics-specific XML section when provided
+   if isfield(usrInput, xmlSection)
+      input = usrInput.(xmlSection);
    end
    
    % If user parameters are provided, merge allowed parameters
@@ -28,29 +22,34 @@ function [params] = getUserInput(obj,params,usrInput)
    
       % Get amg params
       if isfield(input,'amg')
+         warnUnknownFields(params.amg, input.amg, 'amg');
          params.amg = readInput(params.amg,input.amg);
       end
    
       % Get smoother params (with blocked fields stripped)
       if isfield(input,'smoother')
          smootherInput = removeBlocked(input.smoother, blockedSmoother);
+         warnUnknownFields(params.smoother, smootherInput, 'smoother');
          params.smoother = readInput(params.smoother,smootherInput);
       end
    
       % Get prolong params (with blocked fields stripped)
       if isfield(input,'prolong')
          prolongInput = removeBlocked(input.prolong, blockedProlong);
+         warnUnknownFields(params.prolong, prolongInput, 'prolong');
          params.prolong = readInput(params.prolong,prolongInput);
       end
    
       % Get coarsen params
       if isfield(input,'coarsen')
+         warnUnknownFields(params.coarsen, input.coarsen, 'coarsen');
          params.coarsen = readInput(params.coarsen,input.coarsen);
       end
    
       % Get test space params (with blocked fields stripped)
       if isfield(input,'tspace')
          tspaceInput = removeBlocked(input.tspace, blockedTspace);
+         warnUnknownFields(params.tspace, tspaceInput, 'tspace');
          params.tspace = readInput(params.tspace,tspaceInput);
       end
    
@@ -67,6 +66,20 @@ function s = removeBlocked(s, blockedList)
    for i = 1:numel(fnames)
       if any(strcmpi(fnames{i}, blockedList))
          s = rmfield(s, fnames{i});
+      end
+   end
+end
+
+function warnUnknownFields(defaults, usr, sectionName)
+   if ~isstruct(usr)
+      return;
+   end
+   fnames = fieldnames(usr);
+   for i = 1:numel(fnames)
+      if ~isfield(defaults, fnames{i})
+         warning('aAMG:UnknownParameter', ...
+            'Unrecognized %s parameter "%s" is not present in defaults and will be ignored.', ...
+            sectionName, fnames{i});
       end
    end
 end

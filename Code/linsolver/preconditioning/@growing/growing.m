@@ -22,6 +22,10 @@ classdef growing < preconditioner
 %     - Inner AMG behavior and parameters are encapsulated in the aAMG
 %       instance created during construction.
 
+   properties (Constant)
+      SupportedVariables = ["pressure", "u"]
+   end
+
    properties (GetAccess = public,SetAccess = private)
 
       % Inner preconditioners
@@ -52,13 +56,13 @@ classdef growing < preconditioner
          tStart = tic;
       
          % Set the symmetry of the full preconditioner
-         obj.PrecSym = symMat;
+         obj.PrecSym = all(logical(symMat), 'all');
 
          % Reset size diff to 0 after full recomputation
          obj.sizeDiff = 0;
 
-         % Compute and apply Ruiz diagonal scaling if owned at this level
-         A = obj.Ruiz.Compute(A);
+         % Ruiz scaling is not supported for growing meshes
+         obj.Ruiz.scalingFlag = false;
 
          % Size at which has been computed
          obj.sizeComp = size(A{1, 1}, 1);
@@ -66,7 +70,7 @@ classdef growing < preconditioner
          % Compute the test space
          TV0 = ones(obj.sizeComp, 1);
 
-         % Propagate sliced Ruiz scaling and compute AMG for block 11
+         % Propagate disabled Ruiz scaling and compute AMG for block 11
          obj.AMG.Ruiz = obj.Ruiz.slice(1);
          tIn = tic;
          obj.AMG.Compute(A, obj.PrecSym, TV0);
@@ -109,21 +113,29 @@ classdef growing < preconditioner
             error("Growing preconditioner does not support multiple domains")
          end
 
-         % Supported Single Physics
-         if(contains(physname,'pressure') || contains(physname,'u'))
-            obj.phys = 0;
-         else
-            disp(physname);
-            error('Non supported Physics for growing preconditioner');
+         % Validate supported single physics
+         phys = string(physname);
+         if ~(isscalar(phys) && any(strcmpi(phys, growing.SupportedVariables)))
+            error('growing:UnsupportedPhysics', 'Unsupported physics "%s" for growing preconditioner.', strjoin(phys, ', '));
          end
 
          % Create the inner AMG preconditioner
          obj.AMG = aAMG(debugflag,model,simparams,physname);
       end
 
+      % Return supported variable names
+      function vars = getSupportedVariables(obj)
+         vars = obj.SupportedVariables;
+      end
+
       % Delegate system rate scaling to inner AMG
-      function [A, b] = scaleSystem(obj, A, b)
-         [A, b] = obj.AMG.scaleSystem(A, b);
+      function [A, b, rowScale] = scaleSystem(obj, A, b)
+         [A, b, rowScale] = obj.AMG.scaleSystem(A, b);
+      end
+
+      % Return effective recomputation setup time including inner AMG
+      function t = getRecomputeSetupTime(obj)
+         t = obj.lastSelfTime() + obj.AMG.getRecomputeSetupTime();
       end
 
       % Delegate state block updates to inner AMG

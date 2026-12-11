@@ -26,35 +26,49 @@ if ~isempty(obj.Prec), preconditioner = class(obj.Prec); else, preconditioner = 
 timeRelaxation = 0;
 R = [];
 props = struct();
-if isa(obj.Prec, 'fixedStress')
-   dom1 = obj.model.domains(1);
-   if ismember("MultiphasePoromechanics", dom1.solverNames)
-      biot = dom1.getPhysicsSolver("MultiphasePoromechanics");
-   elseif ismember("BiotFullyCoupled", dom1.solverNames)
-      biot = dom1.getPhysicsSolver("BiotFullyCoupled");
-   elseif ismember("GenericSolver", dom1.solverNames)
-      biot = [];
-   else
-      error('Configuration not recognized for fixed stress in saveLinearSystem');
-   end
+if hasFixedStress(obj.Prec)
+   nDom = numel(obj.model.domains);
+   Rcell = cell(nDom, 1);
+   propsCell = cell(nDom, 1);
+   hasProps = false;
 
-   if ~isempty(biot)
+   for d = 1:nDom
+      dom = obj.model.domains(d);
+      biot = findDomainBiot(dom);
+      if isempty(biot)
+         continue;
+      end
+
       t0_R = tic;
       biot.computeRelaxationMatrix();
-      timeRelaxation = toc(t0_R);
-      R = biot.R;
+      timeRelaxation = timeRelaxation + toc(t0_R);
+      Rcell{d} = biot.R;
 
       % For multiphase poromechanics, extract fluid saturation and phase densities
       % to enable exact Schur complement flow scaling in standalone solveSingle runs
-      if ismember("MultiphasePoromechanics", dom1.solverNames)
-         pState = dom1.getState("pressure");
-         swState = dom1.getState("saturation");
-         cIdx = dom1.dofm.getFieldCells("pressure");
+      if isa(biot, 'MultiphasePoromechanics')
+         pState = dom.getState("pressure");
+         swState = dom.getState("saturation");
+         cIdx = dom.dofm.getFieldCells("pressure");
          tpSolver = biot.getFlowSolver();
          sp = pState(cIdx);
-         props.sw = swState(cIdx);
-         props.rhoW = tpSolver.props.wet.density(sp);
-         props.rhoNW = tpSolver.props.nwet.density(sp);
+         propsCell{d} = struct( ...
+            'sw', swState(cIdx), ...
+            'rhoW', tpSolver.props.wet.density(sp), ...
+            'rhoNW', tpSolver.props.nwet.density(sp));
+         hasProps = true;
+      end
+   end
+
+   if nDom == 1
+      R = Rcell{1};
+      if hasProps
+         props = propsCell{1};
+      end
+   else
+      R = Rcell;
+      if hasProps
+         props = propsCell;
       end
    end
 end
@@ -81,5 +95,35 @@ if numel(model.domains) == 1
    coordinates = model.domains(1).grid.coordinates;
 else
    coordinates = arrayfun(@(d) d.grid.coordinates, model.domains, 'UniformOutput', false);
+end
+end
+
+% Recursively check whether preconditioner tree contains a fixedStress node
+function tf = hasFixedStress(prec)
+if isempty(prec)
+   tf = false;
+elseif isa(prec, 'fixedStress')
+   tf = true;
+elseif isa(prec, 'RACP') || isa(prec, 'efemPrec')
+   tf = hasFixedStress(prec.innerPrec);
+elseif isa(prec, 'CPR')
+   tf = hasFixedStress(prec.AMGP);
+else
+   tf = false;
+end
+end
+
+% Locate BiotFullyCoupled coupling solver (including subclasses) in a domain
+function biot = findDomainBiot(dom)
+biot = [];
+for sName = dom.solverNames
+   if sName == "GenericSolver"
+      continue;
+   end
+   found = linearSolver.findSolvers(dom.getPhysicsSolver(sName), "BiotFullyCoupled");
+   if ~isempty(found)
+      biot = found{1};
+      return;
+   end
 end
 end

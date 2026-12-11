@@ -2,7 +2,7 @@ function [A] = Compute(obj,A,symm,varargin)
 
    tStart = tic;
 
-   symm = isequal(sum(diag(symm)), size(symm, 1));
+   symm = all(logical(symm), 'all');
 
    if iscell(A)
       % Apply Ruiz diagonal scaling if owned at this level, then assemble sparse matrix

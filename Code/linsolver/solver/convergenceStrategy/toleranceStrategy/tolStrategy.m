@@ -60,31 +60,39 @@ classdef (Abstract) tolStrategy < handle
          physNorm = norm(cell2matrix(backupb));
       end
 
-      function applyLinearRuizTol(obj, targetTol, b, Ruiz, backupb, physNorm)
-         % Set target tolerance and tighten scaled tolerance when Ruiz
-         % equilibration is active to preserve unscaled residual convergence.
+      function applyLinearRuizTol(obj, targetTol, b, Ruiz, backupb, rowScale, physNorm)
+         % Set target tolerance and tighten scaled tolerance when Ruiz or row
+         % scaling is active to preserve unscaled residual convergence.
          obj.unscaledTol = targetTol;
          obj.Tol = targetTol;
 
-         if Ruiz.scalingFlag
-            if nargin < 6
-               b_unscaled_norm = obj.getPhysNorm(backupb);
+         hasRowScale = ~isempty(rowScale);
+         if ~Ruiz.scalingFlag && ~hasRowScale
+            return;
+         end
+
+         if isempty(physNorm)
+            b_unscaled_norm = obj.getPhysNorm(backupb);
+         else
+            b_unscaled_norm = physNorm;
+         end
+         b_scaled_norm = norm(b);
+         if b_scaled_norm > 0 && b_unscaled_norm > 0
+            if Ruiz.scalingFlag && hasRowScale
+               effD = Ruiz.fullD .* rowScale;
+            elseif Ruiz.scalingFlag
+               effD = Ruiz.fullD;
             else
-               b_unscaled_norm = physNorm;
+               effD = rowScale;
             end
-            b_scaled_norm = norm(b);
-            if b_scaled_norm > 0 && b_unscaled_norm > 0
-               % Tighten Tol via min(D) so scaled convergence implies ||r_phys|| <= targetTol * ||b_phys||
-               minD = min(Ruiz.fullD);
-               scaleFactor = (minD * b_unscaled_norm) / b_scaled_norm;
-               obj.Tol = max(obj.Tol * min(1, scaleFactor), 100 * eps);
-            end
+            scaleFactor = (min(effD) * b_unscaled_norm) / b_scaled_norm;
+            obj.Tol = max(obj.Tol * min(1, scaleFactor), 100 * eps);
          end
       end
    end
 
    methods (Abstract)
       % Populate obj.unscaledTol and obj.Tol before the Krylov solve
-      computeTol(obj, b, islinear, nonlinIter, Ruiz, backupb);
+      computeTol(obj, b, islinear, nonlinIter, Ruiz, backupb, rowScale);
    end
 end

@@ -10,12 +10,22 @@ function [x,flag,iter] = krylovSolve(obj,Amat,b)
 
    switch obj.SolverType
       case 'gmres'
-   
-         % Solve the system by GMRES
-         [x,flag,obj.params.lastRelres,iter1,obj.params.resvec] = gmres_RIGHT(Amat,b,obj.params.restart,obj.toleranceStrategy.Tol,...
-            obj.params.maxit/obj.params.restart,...
-            applyL,applyR,obj.x0,obj.DEBUGflag);
-         iter = (iter1(1) - 1) * obj.params.restart + iter1(2);
+
+         n = size(Amat, 1);
+         if obj.params.maxit <= obj.params.restart || obj.params.restart >= n
+            % Use unrestarted GMRES capped at min(maxit, n) inner iterations
+            maxitArg = min(obj.params.maxit, n);
+            [x,flag,obj.params.lastRelres,iter1,obj.params.resvec] = gmres_RIGHT(Amat,b,[],obj.toleranceStrategy.Tol,...
+               maxitArg,applyL,applyR,obj.x0,obj.DEBUGflag);
+            iter = iter1(2);
+         else
+            % Use restarted GMRES with integer outer cycle count
+            rEff = obj.params.restart;
+            outerArg = ceil(obj.params.maxit / rEff);
+            [x,flag,obj.params.lastRelres,iter1,obj.params.resvec] = gmres_RIGHT(Amat,b,rEff,obj.toleranceStrategy.Tol,...
+               outerArg,applyL,applyR,obj.x0,obj.DEBUGflag);
+            iter = (max(iter1(1), 1) - 1) * rEff + iter1(2);
+         end
    
       case 'sqmr'
    

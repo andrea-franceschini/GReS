@@ -50,8 +50,9 @@ function [A] = fixPattern(A)
    end
 
    % Symmetrize the sparsity pattern across blocks.
-   % If A{i,j} has a nonzero at (r,c) but A{j,i} does not at (c,r), add an
-   % eps-weight entry at (c,r) in A{j,i} so the graph structure is symmetric.
+   % If A{i,j} has a nonzero at (r,c) but A{j,i} does not at (c,r), add a
+   % scaled perturbation max(1e-2 * eps * |counterpart|, realmin) at (c,r)
+   % in A{j,i} so the graph structure is symmetric without distorting scaling.
    for j = 1:N
       for i = 1:j
          Aij = A{i,j};
@@ -63,8 +64,9 @@ function [A] = fixPattern(A)
                if ~isequal(S, St)
                   % Nonzeros in S not present in S'
                   diff = S - St;
-                  [r, c] = find(diff == 1);
-                  A{i,i} = Aij + sparse(c, r, eps, blkRows(i), blkRows(i));
+                  [r, c, v] = find(abs(Aij) .* (diff == 1));
+                  fillVals = max(1e-2 * eps * v, realmin);
+                  A{i,i} = Aij + sparse(c, r, fillVals, blkRows(i), blkRows(i));
                end
             end
          else
@@ -84,14 +86,16 @@ function [A] = fixPattern(A)
             if ~isequal(Sij, Sji_t)
                diff = Sij - Sji_t;
                % Entries present in A{i,j} but missing in A{j,i}'
-               [r1, c1] = find(diff == 1);
+               [r1, c1, v1] = find(abs(Aij) .* (diff == 1));
                if ~isempty(r1)
-                  A{j,i} = Aji + sparse(c1, r1, eps, blkCols(j), blkRows(i));
+                  fill1 = max(1e-2 * eps * v1, realmin);
+                  A{j,i} = Aji + sparse(c1, r1, fill1, blkCols(j), blkRows(i));
                end
                % Entries present in A{j,i}' but missing in A{i,j}
-               [r2, c2] = find(diff == -1);
+               [r2, c2, v2] = find(abs(Aji).' .* (diff == -1));
                if ~isempty(r2)
-                  A{i,j} = Aij + sparse(r2, c2, eps, blkRows(i), blkCols(j));
+                  fill2 = max(1e-2 * eps * v2, realmin);
+                  A{i,j} = Aij + sparse(r2, c2, fill2, blkRows(i), blkCols(j));
                end
             end
          end

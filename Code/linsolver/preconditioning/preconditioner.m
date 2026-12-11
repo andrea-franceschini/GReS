@@ -36,9 +36,6 @@ classdef (Abstract) preconditioner < handle
       % Symmetry of the matrix on which the preconditioner has been computed
       PrecSym = true
 
-      % Physics identifier (0: flow, 1: mechanics, 1.1: contact, []: composite)
-      phys = []
-
       % Global diagonal block indices owned by this preconditioner (1..nBlocks)
       precBlocks = []
 
@@ -91,20 +88,18 @@ classdef (Abstract) preconditioner < handle
 
       end
 
-      % Condenses the domains and interfaces in a 2x2 matrix, default does
-      % nothing. Overridden in specific preconditioners
-      function A = condenseDomains(obj,A)
-
-      end
-
       % Scale the system matrix and RHS before linear solve (default: do nothing)
-      function [A, b] = scaleSystem(obj, A, b)
-
+      function [A, b, rowScale] = scaleSystem(~, A, b)
+         rowScale = [];
       end
 
-      % Return recomputation-specific setup time (default: wall-clock setup time)
-      function t = getRecomputeSetupTime(~, defaultTSetup)
-         t = defaultTSetup;
+      % Return effective setup time for recomputing this preconditioner
+      function t = getRecomputeSetupTime(obj)
+         if isempty(obj.tSelfHist)
+            t = 0;
+         else
+            t = obj.tSelfHist(end) + obj.tInnerHist(end);
+         end
       end
 
       % Set diagonal block scope from systemInfo
@@ -133,6 +128,11 @@ classdef (Abstract) preconditioner < handle
 
       end
 
+      % Return physical variable names supported by this preconditioner instance
+      function vars = getSupportedVariables(~)
+         vars = strings(1, 0);
+      end
+
       % Return inner SAM object if supported by this preconditioner tree
       function sam = getSAM(~)
          sam = [];
@@ -155,6 +155,11 @@ classdef (Abstract) preconditioner < handle
 
       % Return local block indices whose Ruiz scaling should be frozen on recomputation
       function blocks = getFreezeBlocks(~)
+         blocks = [];
+      end
+
+      % Return local block indices that this preconditioner can recycle across builds
+      function blocks = getRecyclableBlocks(~)
          blocks = [];
       end
 
@@ -189,6 +194,26 @@ classdef (Abstract) preconditioner < handle
    end
 
    methods (Access = protected)
+      % Return most recent self setup time (0 before first build)
+      function t = lastSelfTime(obj)
+         if isempty(obj.tSelfHist)
+            t = 0;
+         else
+            t = obj.tSelfHist(end);
+         end
+      end
+
+      % Map inner recyclable blocks and their coupled auxiliary blocks into local indices
+      function blocks = getChildRecyclableBlocks(~, innerPrec, mainIdx, auxIdx, coupleAuxFn)
+         innerRec = innerPrec.getRecyclableBlocks();
+         if isempty(innerRec)
+            blocks = [];
+            return;
+         end
+         mainRec = mainIdx(innerRec);
+         blocks = [mainRec, coupleAuxFn(mainRec, auxIdx)];
+      end
+
       % Compute local block indices eligible for Ruiz freezing across an inner preconditioner and auxiliary blocks
       function blocks = getChildFreezeBlocks(obj, innerPrec, mainIdx, auxIdx, coupleAuxFn, isAuxLinearFn)
          blocks = [];
@@ -219,7 +244,13 @@ classdef (Abstract) preconditioner < handle
                freezeBlk = [mainFreeze, coupledAux];
             end
          else
-            innerPrec.setParentAugmentationNonlinear(obj.isParentAugmentationNonlinear || ~isAuxLinearFn(auxIdx));
+            innerRec = innerPrec.getRecyclableBlocks();
+            if ~isempty(innerRec)
+               coupledAux = coupleAuxFn(mainIdx(innerRec), auxIdx);
+            else
+               coupledAux = auxIdx;
+            end
+            innerPrec.setParentAugmentationNonlinear(obj.isParentAugmentationNonlinear || ~isAuxLinearFn(coupledAux));
          end
          A = obj.Ruiz.Compute(A, 'freezeBlocks', freezeBlk);
       end

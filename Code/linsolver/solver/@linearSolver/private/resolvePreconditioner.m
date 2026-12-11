@@ -12,6 +12,11 @@ function prec = resolvePreconditioner(obj, model, simparams, activeBlocks, order
    uniqueVars = unique([blocks.varName]);
    debugflag = obj.DEBUGflag;
 
+   if ~any(strcmpi(order, ["racpFirst", "physicsFirst"]))
+      error('linearSolver:InvalidPrecOrder', ...
+         'Unsupported multiDomPrecOrder "%s" (expected "racpFirst" or "physicsFirst").', string(order));
+   end
+
    % -------------------------------------------------------------
    % BASE CASE: Single physical variable remaining in active scope
    % -------------------------------------------------------------
@@ -63,7 +68,7 @@ function prec = resolvePreconditioner(obj, model, simparams, activeBlocks, order
    % -------------------------------------------------------------
    % TIER: Two-Phase Flow Coupling (pressure + saturation)
    % -------------------------------------------------------------
-   if ismember("pressure", uniqueVars) && ismember("saturation", uniqueVars)
+   if all(ismember(uniqueVars, CPR.SupportedVariables)) && ismember("pressure", uniqueVars) && ismember("saturation", uniqueVars)
       % Always keep RACP outside CPR when flow interfaces are present
       if any(isSaddle)
          varBlockIds = activeBlocks(~isSaddle);
@@ -93,7 +98,7 @@ function prec = resolvePreconditioner(obj, model, simparams, activeBlocks, order
    % -------------------------------------------------------------
    % TIER: Embedded Fracture Coupling (displacements + fractureJump)
    % -------------------------------------------------------------
-   if ismember("displacements", uniqueVars) && ismember("fractureJump", uniqueVars)
+   if all(ismember(uniqueVars, efemPrec.SupportedVariables)) && ismember("displacements", uniqueVars) && ismember("fractureJump", uniqueVars)
       uBlockIds = activeBlocks(ismember([blocks.varName], "displacements"));
       mechPrec = resolvePreconditioner(obj, model, simparams, uBlockIds, order);
 

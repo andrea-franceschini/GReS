@@ -1,4 +1,4 @@
-function [x,flag] = SolveLin(obj,A,b,time,nonlinIter)
+function [x,flag] = SolveLin(obj,A,b,time,nonlinIter,isRetry)
 % This file implements a Solve method and related utilities intended to be
 % used as part of a linear solver class (linsolver). The Solve function
 % orchestrates choosing between internal MATLAB direct solve and an external
@@ -40,8 +40,17 @@ function [x,flag] = SolveLin(obj,A,b,time,nonlinIter)
 %   the various blocks (A11,A12,A21,A22 for a single physics single domain
 %   with lagrange multipliers)
 
+   if nargin < 6
+      isRetry = false;
+   end
+
    if obj.DEBUGflag
       A
+   end
+
+   % Normalize flat numeric RHS (+b convention) to block-cell residual (-b convention)
+   if ~iscell(b)
+      b = normalizeRhsToCell(A, b);
    end
 
    % Chronos does not exist, continue with matlab default
@@ -61,21 +70,21 @@ function [x,flag] = SolveLin(obj,A,b,time,nonlinIter)
    backupb = b;
 
    % Save system to .mat if requested
-   saveLinearSystem(obj, backupA, backupb, obj.nSolve + 1);
+   if ~isRetry
+      saveLinearSystem(obj, backupA, backupb, obj.nSolve + 1);
+   end
 
    % Permute block cell arrays to canonical physics order
    [A, b] = obj.permuteBlocks(A, b);
    
    % Scale the system if required by the preconditioner (e.g. fixedStress rate scaling)
-   [A, b] = obj.Prec.scaleSystem(A, b);
+   [A, b, rowScale] = obj.Prec.scaleSystem(A, b);
 
    % Check the symmetry of the matrix
    [globalsymm,maxval,symMat] = checkSymmetry(A,obj.nsyTol);
 
    % Get the full rhs
-   if iscell(b)
-      b = -cell2matrix(b);
-   end
+   b = -cell2matrix(b);
 
    % Check if the system has changed size and adapt x0 to be of size(b)
    obj.x0 = obj.Prec.checkGrowth(obj,b);
@@ -118,7 +127,8 @@ function [x,flag] = SolveLin(obj,A,b,time,nonlinIter)
       A = obj.Prec.Compute(A, symMat);
       T_setup_wall = toc(time_start);
       T_setup = T_setup_wall;
-      T_setup_eff = obj.Prec.getRecomputeSetupTime(T_setup_wall);
+      T_setup_eff = obj.Prec.getRecomputeSetupTime();
+      obj.params.lastPrecSetupTime = T_setup_eff;
       
       % Update stats
       obj.stats.aTimeComp = obj.stats.aTimeComp + T_setup_wall;
@@ -135,9 +145,6 @@ function [x,flag] = SolveLin(obj,A,b,time,nonlinIter)
 
       % Scale the matrix using the precomputed diagonal scaling
       A = obj.Ruiz.scaleCellMat(A);
-
-      % Condense the domains and interfaces
-      A = obj.Prec.condenseDomains(A);
 
       % Update the state of the blocks in certain preconditioners
       obj.Prec.updateStateBlocks(A);
@@ -172,7 +179,7 @@ function [x,flag] = SolveLin(obj,A,b,time,nonlinIter)
    b = obj.Ruiz.applyD(b);
 
    % Compute if necessary the tolerance for the linear solver
-   obj.toleranceStrategy.computeTol(b, isLinear, nonlinIter, obj.Ruiz, backupb);
+   obj.toleranceStrategy.computeTol(b, isLinear, nonlinIter, obj.Ruiz, backupb, rowScale);
 
    % Solve the linear system with Krylov solvers
    startT = tic;
@@ -190,35 +197,35 @@ function [x,flag] = SolveLin(obj,A,b,time,nonlinIter)
    fillStats(obj,Tend,time,symValue,T_setup,T_setup_eff,obj.SAM.tSetup,obj.toleranceStrategy.unscaledTol,...
              obj.toleranceStrategy.Tol,nonlinIter,obj.params.lastRelres);
 
+   % Restore configured solver type before retry, fallback, or recycling
+   obj.SolverType = firstSolver;
+
    % Did not converge, if the preconditioner was not computed for this matrix
    % recompute it and try again
-   if(flag == 1 && obj.params.nSolveSinceLastPrecComp > 0)
+   if(flag ~= 0 && obj.params.nSolveSinceLastPrecComp > 0)
       gresLog().log(3,'Trying to recompute the preconditioner to see if it manages to converge\n');
       obj.params.nSolveSinceLastPrecComp = 0;
       obj.requestPrecComp = true;
 
-      [x,flag] = obj.SolveLin(backupA,backupb,time,nonlinIter);
+      [x,flag] = obj.SolveLin(backupA,backupb,time,nonlinIter,true);
       return;
    end
 
    % Interesting problem
-   if(flag == 1)
+   if(flag ~= 0)
       gresLog().log(3,'Number of solves since last preconditioner computation %d\n',obj.params.nSolveSinceLastPrecComp);
       backupb_len = size(cell2matrix(backupb),1);
       if backupb_len > 1e5
-         saveLinearSystem(obj, backupA, backupb, obj.nSolve + 1, true);
+         saveLinearSystem(obj, backupA, backupb, obj.nSolve, true);
          error('Chronos could not solve. Fallback to Matlab blocked due to excessive system size')
       end
-      [x,~] = matlab_solve(obj,backupA,backupb,time,nonlinIter);
+      [x,flag] = matlab_solve(obj,backupA,backupb,time,nonlinIter);
 
       % Fall back to matlab to continue without breaking the
       % simulation
       warning('Matlab could solve and chronos did not. Falling back to matlab to continue simulation');
       return;
    end
-
-   % Reset the solver
-   obj.SolverType = firstSolver;
 
    % Check if preconditioner or SAM need recomputation and record tolerance stats
    obj.recycleStrategy.recomputePrec(obj, Tend);
@@ -244,4 +251,23 @@ function checkComputeSAM(obj, A, Amat, symMat, globalsymm)
       end
       obj.SAM.Compute(Amat, globalsymm, @(x) obj.Prec.Apply_L(x));
    end
+end
+
+function bCell = normalizeRhsToCell(A, b)
+   % Convert flat numeric RHS (+b convention) to block-cell residual (-b convention)
+   nBlk = size(A, 1);
+   blkRows = zeros(nBlk, 1);
+   for i = 1:nBlk
+      if ~isempty(A{i, i})
+         blkRows(i) = size(A{i, i}, 1);
+      else
+         for j = 1:size(A, 2)
+            if ~isempty(A{i, j})
+               blkRows(i) = size(A{i, j}, 1);
+               break;
+            end
+         end
+      end
+   end
+   bCell = mat2cell(-b, blkRows, 1);
 end

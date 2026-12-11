@@ -91,8 +91,14 @@ function [x, stats, flag, relres, iter, resvec] = solveSingle(matFile, varargin)
    % Extract fluid properties for multiphase fixed-stress systems.
    % For legacy matrices lacking saved fluid properties, fall back to default
    % wetting saturation sw = 0.5 and unit phase densities.
-   ncFlow = size(A{min(2, size(A, 1)), min(2, size(A, 2))}, 1);
-   props = struct('sw', 0.5 * ones(ncFlow, 1), 'rhoW', ones(ncFlow, 1), 'rhoNW', ones(ncFlow, 1));
+   rowSizes = getBlockRowSizes(A);
+   pTopIdx = find(string(opt.physics) == "pressure", 1);
+   if ~isempty(pTopIdx) && pTopIdx <= numel(rowSizes)
+      ncFlowDefault = rowSizes(pTopIdx);
+   else
+      ncFlowDefault = rowSizes(1);
+   end
+   props = struct('sw', 0.5 * ones(ncFlowDefault, 1), 'rhoW', ones(ncFlowDefault, 1), 'rhoNW', ones(ncFlowDefault, 1));
    if isfield(matData, 'props')
       props = matData.props;
    end
@@ -111,6 +117,11 @@ function [x, stats, flag, relres, iter, resvec] = solveSingle(matFile, varargin)
       linParams.useIterative = 1;
       linParams.scalingFlag = opt.ruizFlag;
       linParams.tol = opt.tol;
+      linParams.maxit = opt.maxit;
+      linParams.restart = opt.restart;
+      if ~strcmpi(opt.solverType, 'auto')
+         linParams.solverType = lower(opt.solverType);
+      end
    end
 
    % Construct mock simulation context providing domain DOF managers and physics solvers.
@@ -119,16 +130,16 @@ function [x, stats, flag, relres, iter, resvec] = solveSingle(matFile, varargin)
    mockScheme = buildMockSolver(coordinates, opt.physics, A, dt, opt.tol, linParams, R, props);
    lin = linearSolver(mockScheme, opt.physics);
 
-   % Apply explicit user solver and preconditioner overrides
+   % Apply explicit user preconditioner overrides
    if ~isDirect
-      if ~strcmpi(opt.solverType, 'auto')
-         lin.SolverType = lower(opt.solverType);
-      end
       if any(strcmpi(opt.preconditioner, {'afsai', 'fsai'}))
          lin.Prec = aFSAI(opt.verb);
          lin.ChronosFlag = true;
       elseif any(strcmpi(opt.preconditioner, {'none', 'unpreconditioned'}))
-         lin.Prec = [];
+         lin.Prec = identityPrec();
+         lin.Ruiz = lin.Prec.Ruiz;
+         lin.Ruiz.scalingFlag = opt.ruizFlag;
+         lin.Prec.setBlockScope(lin.systemInfo, 1:lin.systemInfo.nBlocks);
       end
    end
 
@@ -163,7 +174,7 @@ function [b_in, b_unscaled] = constructRhs(b_file, Amat, A, rhsFlag)
             b_in = b_file;
          else
             b_unscaled = b_file;
-            b_in = b_file;
+            b_in = partitionRhs(b_unscaled, A);
          end
          if isempty(b_unscaled)
             error('linearSolver:solveSingle: Input b is empty with rhsFlag = 0.');
@@ -185,16 +196,12 @@ function [b_in, b_unscaled] = constructRhs(b_file, Amat, A, rhsFlag)
    end
 end
 
-% Partition flat RHS into a cell array matching block rows of A when multi-physics
+% Partition flat RHS into a cell array matching block rows of A
 function b_in = partitionRhs(b_unscaled, A)
-   if size(A, 1) > 1
-      rowSizes = getBlockRowSizes(A);
-      % SolveLin internally negates cell RHS arrays (assuming -residual convention),
-      % so we negate here to preserve positive RHS for custom manufactured vectors
-      b_in = mat2cell(-b_unscaled, rowSizes, 1);
-   else
-      b_in = b_unscaled;
-   end
+   rowSizes = getBlockRowSizes(A);
+   % SolveLin internally negates cell RHS arrays (assuming -residual convention),
+   % so we negate here to preserve positive RHS for custom manufactured vectors
+   b_in = mat2cell(-b_unscaled, rowSizes, 1);
 end
 
 % Compute number of rows per block row, safely ignoring empty off-diagonal blocks
@@ -242,22 +249,29 @@ function mockScheme = buildMockSolver(coordinates, physics, A, dt, tol, linParam
    nInt = max(0, size(A, 1) - nDom * nVarsPerDom);
 
    % Construct mock domains with DOF manager interfaces and dummy solvers
-   ncFlow = size(A{min(2, size(A, 1)), min(2, size(A, 2))}, 1);
+   pDomIdx = find(domPhysics == "pressure", 1);
    dom = struct();
    for d = 1:nDom
       coords_d = coordinates{d};
-      nc = max(size(coords_d, 1), size(A{d, d}, 1));
+      domBlks = (d - 1) * nVarsPerDom + (1:nVarsPerDom);
+      firstBlkSize = rowSizes(domBlks(1));
+      if ~isempty(pDomIdx) && domBlks(pDomIdx) <= numel(rowSizes)
+         ncFlow_d = rowSizes(domBlks(pDomIdx));
+      else
+         ncFlow_d = firstBlkSize;
+      end
+      nc_d = max(size(coords_d, 1), firstBlkSize);
 
       dom(d).id = d;
       dom(d).grid.coordinates = coords_d;
       dom(d).solverNames = "GenericSolver";
       dom(d).dofm.getNumberOfVariables = @() nVarsPerDom;
       dom(d).dofm.getVariableNames = @() domPhysics;
-      dom(d).dofm.getFieldCells = @(name) 1:ncFlow;
-      dom(d).dofm.getNumbDoF = @(name) getMockVarDof(name, domPhysics, d, nVarsPerDom, rowSizes, nc);
+      dom(d).dofm.getFieldCells = @(name) 1:ncFlow_d;
+      dom(d).dofm.getNumbDoF = @(name) getMockVarDof(name, domPhysics, d, nVarsPerDom, rowSizes, nc_d);
       dom(d).dofm.getVariableId = @(name) find(domPhysics == string(name), 1);
       dom(d).dofm.isVariable = @(name) any(domPhysics == string(name));
-      dom(d).getState = @(name) getMockState(name, props.sw, ncFlow, nc);
+      dom(d).getState = @(name) getMockState(name, props.sw, ncFlow_d, nc_d);
 
       % Provide physics solver handles for coupled mechanics and flow relaxation
       dummyMech = struct('isLinear', @() true);
@@ -333,7 +347,7 @@ function [stats, relres, iter, resvec] = packageStats(lin, x, flag, Amat_unscale
       actualPrec   = 'Bypassed (Direct Solver)';
    else
       actualSolver = upper(getFieldOr(lin.params, 'actualSolver', lin.SolverType));
-      if isempty(lin.Prec)
+      if isempty(lin.Prec) || isa(lin.Prec, 'identityPrec')
          actualPrec = 'None (unpreconditioned)';
       else
          actualPrec = class(lin.Prec);

@@ -1,8 +1,8 @@
 function A = Compute(obj,A,symm,varargin)
    tCompute = tic;
    
-   % Correct if symm is a matrix
-   symm = isequal(sum(diag(symm)), size(symm,1));
+   % Reduce block symmetry matrix to scalar flag
+   symm = all(logical(symm), 'all');
 
    % Apply Ruiz diagonal scaling if owned at this level, then assemble sparse matrix
    A = obj.Ruiz.Compute(A);

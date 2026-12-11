@@ -65,33 +65,22 @@ classdef RACP < preconditioner
          % Store model handle
          obj.model = model;
 
-         % Supported Single Physics (contact specialization resolved in setBlockScope)
-         if(contains(physname,'pressure') || contains(physname,'u'))
-            obj.phys = 0;
-         elseif(contains(physname,'displacements')) 
-            obj.phys = 1;
-         else
-            disp(physname);
-            error('Non supported Physics for preconditioner');
-         end
-
-         % Create the inner AMG preconditioner
+         % Create the inner AMG preconditioner (validates supported physics)
          obj.innerPrec = aAMG(debugflag,model,simparams,physname);
       end
 
       % Compute local Augmented matrix
       [A11_aug,inv_D22,A12,A21] = cpt_localAug(obj,A,symm)
-   
-      % Condenses the domains and interfaces in a 2x2 matrix
-      A = condenseDomains(obj,A)
 
       % Set diagonal block scope and propagate variable blocks to inner preconditioner
       function setBlockScope(obj, sysInfo, blockIds)
          setBlockScope@preconditioner(obj, sysInfo, blockIds);
-         if obj.phys >= 1 && any([obj.blockInfo.solverType] == "SolidMechanicsContact")
-            obj.phys = 1.1;
-         end
          obj.innerPrec.setBlockScope(sysInfo, obj.precBlocks(obj.getKindBlocks("variable")));
+      end
+
+      % Delegate supported variable list to inner preconditioner
+      function vars = getSupportedVariables(obj)
+         vars = obj.innerPrec.getSupportedVariables();
       end
 
       % Set inner sub-preconditioner
@@ -136,17 +125,28 @@ classdef RACP < preconditioner
          tStart = tic;
          sym = floor(sum(symMat, 'all') / (size(symMat, 1))^2);
          symMatAug = obj.computeSymMatAug(A, symMat);
+         A = obj.condenseDomains(A);
          [A11_aug, inv_D22, A12, A21] = obj.cpt_localAug(A, sym);
-         obj.Apply_L = @(x) obj.ApplyLeft(x, A12, A21, inv_D22);
          tSelfPrep = toc(tStart);
 
          idxMain = obj.getKindBlocks("variable");
          obj.innerPrec.computeSAM(A11_aug, symMatAug(idxMain, idxMain), tPrep + tSelfPrep);
+
+         if ~isempty(sam.N)
+            obj.Apply_L = @(x) obj.ApplyLeft(x, A12, A21, inv_D22);
+         else
+            obj.Apply_L = obj.baseApply_L;
+         end
       end
 
       % Delegate system rate scaling to inner preconditioner
-      function [A, b] = scaleSystem(obj, A, b)
-         [A, b] = obj.innerPrec.scaleSystem(A, b);
+      function [A, b, rowScale] = scaleSystem(obj, A, b)
+         [A, b, rowScale] = obj.innerPrec.scaleSystem(A, b);
+      end
+
+      % Return effective recomputation setup time including inner preconditioner
+      function t = getRecomputeSetupTime(obj)
+         t = obj.lastSelfTime() + obj.innerPrec.getRecomputeSetupTime();
       end
 
       % Delegate state block updates to inner preconditioner on variable blocks
@@ -170,6 +170,14 @@ classdef RACP < preconditioner
             @(aux) linearSolver.areBlocksLinear(obj.model, obj.blockInfo(aux)));
       end
 
+      % Return local blocks recyclable by inner preconditioner and their coupled interfaces
+      function blocks = getRecyclableBlocks(obj)
+         idxMain = obj.getKindBlocks("variable");
+         idxSupp = obj.getKindBlocks("interface");
+         blocks = obj.getChildRecyclableBlocks(obj.innerPrec, idxMain, idxSupp, ...
+            @(mf, aux) obj.coupledInterfaces(mf, aux));
+      end
+
       % Build timing tree including inner preconditioner
       function node = getTimingTree(obj, label)
          if nargin < 2
@@ -181,6 +189,9 @@ classdef RACP < preconditioner
    end
 
    methods (Access = private)
+      % Condense saddle-point interfaces into block K+1 while keeping variable blocks separate
+      A = condenseDomains(obj, A)
+
       % Return interface blocks coupled to the variables of mainFreeze
       function coupled = coupledInterfaces(obj, mainFreeze, idxSupp)
          freezeVars = unique([obj.blockInfo(mainFreeze).varName]);
@@ -210,26 +221,16 @@ classdef RACP < preconditioner
          x = b;
       end
 
-      % Compute augmented block symmetry flags for both uncondensed and condensed cell matrices
+      % Compute augmented block symmetry flags on uncondensed cell matrix A
       function symMatAug = computeSymMatAug(obj, A, symMat)
          idxMain = obj.getKindBlocks("variable");
          idxSupp = obj.getKindBlocks("interface");
-         K = numel(idxMain);
          symMatAug = symMat;
 
-         if size(A, 1) == K + 1 && numel(idxSupp) > 1
-            for k = 1:K
-               i = idxMain(k);
-               if nnz(A{k, K+1}) > 0 && symMatAug(i, i) ~= 0
-                  symMatAug(i, i) = double(all(symMat([i, idxSupp], [i, idxSupp]), 'all'));
-               end
-            end
-         else
-            for i = idxMain
-               for j = idxSupp
-                  if nnz(A{i, j}) > 0 && symMatAug(i, i) ~= 0
-                     symMatAug(i, i) = floor(sum(symMat([i j], [i j]), 'all') / 4);
-                  end
+         for i = idxMain
+            for j = idxSupp
+               if nnz(A{i, j}) > 0 && symMatAug(i, i) ~= 0
+                  symMatAug(i, i) = floor(sum(symMat([i j], [i j]), 'all') / 4);
                end
             end
          end

@@ -62,7 +62,7 @@ classdef aFSAI < preconditioner
       % Apply the left preconditioner
       function x = ApplyLeft(obj, b, varargin)
          % FSAI application
-         x = obj.Prec.omega*obj.Prec.right*(obj.Prec.left*b);
+         x = obj.Prec.omega * (obj.Prec.right * (obj.Prec.left * b));
       end
 
       % Apply the right preconditioner

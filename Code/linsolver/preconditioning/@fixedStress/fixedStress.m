@@ -6,9 +6,6 @@ classdef fixedStress < preconditioner
       MechPrec = []
       FlowPrec = []
 
-      % Flow part setup time (excluding one-time linear mechanics)
-      tSetupFlow = 0
-
       % Check if the old preconditioner was computed for linear physics
       isMechLinearOld = false;
 
@@ -31,13 +28,11 @@ classdef fixedStress < preconditioner
       % Function to compute the preconditioner
       A = Compute(obj,A,sym,varargin)
 
-      % Return setup time for recomputing the preconditioner
-      % (for linear mechanics, only the flow part is recomputed, not the mechanics part)
-      function t = getRecomputeSetupTime(obj, defaultTSetup)
-         if obj.isMechLinear() && obj.tSetupFlow > 0
-            t = obj.tSetupFlow;
-         else
-            t = defaultTSetup;
+      % Return effective recomputation setup time (excluding one-time linear mechanics setup)
+      function t = getRecomputeSetupTime(obj)
+         t = obj.lastSelfTime() + obj.FlowPrec.getRecomputeSetupTime();
+         if ~obj.isMechLinear()
+            t = t + obj.MechPrec.getRecomputeSetupTime();
          end
       end
 
@@ -85,6 +80,11 @@ classdef fixedStress < preconditioner
                obj.FlowPrec = varargin{k+1};
             end
          end
+      end
+
+      % Delegate supported variable list to inner mechanics and flow preconditioners
+      function vars = getSupportedVariables(obj)
+         vars = unique([obj.MechPrec.getSupportedVariables(), obj.FlowPrec.getSupportedVariables()]);
       end
 
       % Determine adaptive block ordering for activeBlockIds
@@ -157,8 +157,13 @@ classdef fixedStress < preconditioner
          end
       end
 
+      % Return local mechanics blocks eligible for recycling across builds
+      function blocks = getRecyclableBlocks(obj)
+         blocks = obj.getPhysicsBlocks(["displacements", "fractureJump"]);
+      end
+
       % Scale the system matrix and RHS to rate form
-      function [A, b] = scaleSystem(obj, A, b)
+      function [A, b, rowScale] = scaleSystem(obj, A, b)
          dt = obj.solutionScheme.dt;
          flowRows = obj.precBlocks(obj.getVarBlocks(["pressure", "saturation"]));
 
@@ -171,10 +176,19 @@ classdef fixedStress < preconditioner
             end
          end
 
-         % Scale flow rows of RHS b by 1/dt
-         for r = flowRows
-            b{r} = (1 / dt) * b{r};
+         % Scale flow rows of RHS b by 1/dt and record per-DOF row scaling
+         nBlk = size(A, 1);
+         scaleCells = cell(nBlk, 1);
+         for r = 1:nBlk
+            nDof = size(b{r}, 1);
+            if ismember(r, flowRows)
+               b{r} = (1 / dt) * b{r};
+               scaleCells{r} = repmat(1 / dt, nDof, 1);
+            else
+               scaleCells{r} = ones(nDof, 1);
+            end
          end
+         rowScale = vertcat(scaleCells{:});
       end
    end
 

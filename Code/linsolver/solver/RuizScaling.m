@@ -25,6 +25,9 @@ classdef RuizScaling < handle
 
       % True when scaling factors are inherited from a parent preconditioner
       isExternal = false
+
+      % Row sizes of each block captured in Compute (used by scaleDiag when unscaled)
+      blkSizes = []
    end
 
    properties (Access = public)
@@ -54,7 +57,26 @@ classdef RuizScaling < handle
             A
             opts.freezeBlocks = []
          end
-         if ~obj.scalingFlag || obj.isExternal
+         if obj.isExternal
+            Abal = A;
+            return;
+         end
+
+         if iscell(A)
+            nb = size(A, 1);
+            blkSz = zeros(nb, 1);
+            for i = 1:nb
+               for j = 1:size(A, 2)
+                  if ~isempty(A{i, j})
+                     blkSz(i) = size(A{i, j}, 1);
+                     break;
+                  end
+               end
+            end
+            obj.blkSizes = blkSz;
+         end
+
+         if ~obj.scalingFlag
             Abal = A;
             return;
          end
@@ -126,12 +148,9 @@ classdef RuizScaling < handle
             jblock = iblock;
          end
 
-         % Apply scaling if active
-         rows = n;
-         cols = n;
          if obj.scalingFlag && ~isempty(obj.D)
-            di = obj.D{iblock};
-            dj = obj.D{jblock};
+            di = vertcat(obj.D{iblock});
+            dj = vertcat(obj.D{jblock});
             rows = numel(di);
             cols = numel(dj);
             minDim = min(rows, cols);
@@ -140,6 +159,17 @@ classdef RuizScaling < handle
                'Diagonal vector length (%d) does not match block dimensions (%d, %d).', ...
                n, rows, cols);
             dCol = di(1:minDim) .* dCol .* dj(1:minDim);
+         elseif ~isempty(obj.blkSizes)
+            rows = sum(obj.blkSizes(iblock));
+            cols = sum(obj.blkSizes(jblock));
+            minDim = min(rows, cols);
+            assert(n == minDim, ...
+               'RuizScaling:scaleDiag:DimensionMismatch', ...
+               'Diagonal vector length (%d) does not match block dimensions (%d, %d).', ...
+               n, rows, cols);
+         else
+            rows = n;
+            cols = n;
          end
 
          dOut = sparse(1:n, 1:n, dCol, rows, cols);
@@ -180,6 +210,9 @@ classdef RuizScaling < handle
          sub = RuizScaling(obj.verb, obj.maxit, obj.tol);
          sub.scalingFlag = obj.scalingFlag;
          sub.isExternal = true;
+         if ~isempty(obj.blkSizes)
+            sub.blkSizes = reshape(obj.blkSizes(idx), [], 1);
+         end
          if obj.scalingFlag && ~isempty(obj.D)
             sub.D = reshape(obj.D(idx), [], 1);
             sub.fullD = vertcat(sub.D{:});

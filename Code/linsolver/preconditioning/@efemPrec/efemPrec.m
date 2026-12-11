@@ -1,5 +1,9 @@
 classdef efemPrec < preconditioner
 
+   properties (Constant)
+      SupportedVariables = ["displacements", "fractureJump"]
+   end
+
    properties (SetAccess = private,GetAccess=public)
 
       % Inner preconditioner
@@ -67,6 +71,11 @@ classdef efemPrec < preconditioner
       end
 
 
+      % Return supported variable names
+      function vars = getSupportedVariables(obj)
+         vars = obj.SupportedVariables;
+      end
+
       % Set sub-preconditioners for EFEM (mechanics)
       function setSubPrecs(obj, varargin)
          for k = 1:2:numel(varargin)
@@ -109,9 +118,22 @@ classdef efemPrec < preconditioner
             @(aux) linearSolver.areBlocksLinear(obj.model, obj.blockInfo(aux)));
       end
 
+      % Return local blocks recyclable by inner mechanics preconditioner and their coupled jumps
+      function blocks = getRecyclableBlocks(obj)
+         uBlk = obj.getPhysicsBlocks("displacements");
+         jBlk = obj.getVarBlocks("fractureJump");
+         blocks = obj.getChildRecyclableBlocks(obj.innerPrec, uBlk, jBlk, ...
+            @(mf, aux) obj.coupledJumpBlocks(mf, aux));
+      end
+
       % Delegate system rate scaling to inner mechanics preconditioner
-      function [A, b] = scaleSystem(obj, A, b)
-         [A, b] = obj.innerPrec.scaleSystem(A, b);
+      function [A, b, rowScale] = scaleSystem(obj, A, b)
+         [A, b, rowScale] = obj.innerPrec.scaleSystem(A, b);
+      end
+
+      % Return effective recomputation setup time including FSAI and inner mechanics preconditioner
+      function t = getRecomputeSetupTime(obj)
+         t = obj.lastSelfTime() + obj.FSAI.getRecomputeSetupTime() + obj.innerPrec.getRecomputeSetupTime();
       end
 
       % Build timing tree including inner mechanics preconditioner and jump FSAI

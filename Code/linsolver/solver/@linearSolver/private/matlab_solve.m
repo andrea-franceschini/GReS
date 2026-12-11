@@ -4,9 +4,7 @@ function [x,flag] = matlab_solve(obj,A,b,time,nonlinIter)
    gresLog().log(4,'Fallback to matlab due to size or chronos inexistance\n');
 
    % Get the full rhs
-   if iscell(b)
-      b = -cell2matrix(b);
-   end
+   b = -cell2matrix(b);
 
    startT = tic;
    % Solve the system

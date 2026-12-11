@@ -25,6 +25,7 @@ function A = Compute(obj, A, symMat, varargin)
    tMech = 0;
    if recycleMech
       A = obj.Ruiz.Compute(A, 'freezeBlocks', uBlk);
+      obj.MechPrec.updateStateBlocks(A(uBlk, uBlk));
    else
       A = obj.Ruiz.Compute(A);
       obj.MechPrec.Ruiz = obj.Ruiz.slice(uBlk);
@@ -35,8 +36,6 @@ function A = Compute(obj, A, symMat, varargin)
 
    n1 = sum([obj.blockInfo(uBlk).nDof]);
 
-   % Time the flow part in case mechanics is reused
-   t_flow_start = tic;
    dt = obj.solutionScheme.dt;
 
    % Assemble fixed-stress Schur complement flow blocks per domain
@@ -45,17 +44,23 @@ function A = Compute(obj, A, symMat, varargin)
    for b = pBlkVar
       blk = obj.blockInfo(b);
       dom = obj.domain(blk.domainId);
-      solvObj = dom.getPhysicsSolver(blk.solverType);
 
       % Locate Biot coupling solver anywhere in the domain tree (skip pure-flow domains)
-      if blk.solverType == "GenericSolver"
-         solver = solvObj;
-      else
-         found = linearSolver.findSolvers(solvObj, "BiotFullyCoupled");
-         if isempty(found)
-            continue;
+      solver = [];
+      for sName = blk.solverType
+         solvObj = dom.getPhysicsSolver(sName);
+         if sName == "GenericSolver"
+            solver = solvObj;
+            break;
          end
-         solver = found{1};
+         found = linearSolver.findSolvers(solvObj, "BiotFullyCoupled");
+         if ~isempty(found)
+            solver = found{1};
+            break;
+         end
+      end
+      if isempty(solver)
+         continue;
       end
 
       % Compute domain fixed-stress relaxation matrix R = int (b^2 / K_dr) Np' Np
@@ -107,8 +112,6 @@ function A = Compute(obj, A, symMat, varargin)
       obj.Apply_L = @(b) obj.ApplyLeftUpper(b, n1, Auf);
    end
    obj.Apply_R = @(x) obj.ApplyRight(x);
-
-   obj.tSetupFlow = toc(t_flow_start);
 
    tTot = toc(tStart);
    obj.recordSetupTime(max(0, tTot - tMech - tFlow), tMech + tFlow);

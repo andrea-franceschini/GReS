@@ -77,7 +77,7 @@ classdef chronosRecycle < precRecycle
             linsolver.stats.Delta_T(linsolver.nSolve) = deltaT;
 
             % Look up setup cost of the currently active preconditioner
-            tSetup = linsolver.stats.precCompLin(end - linsolver.params.nSolveSinceLastPrecComp);
+            tSetup = linsolver.params.lastPrecSetupTime;
             if deltaT > linsolver.alpha * tSetup
                linsolver.requestPrecComp = true;
             end
@@ -90,7 +90,7 @@ classdef chronosRecycle < precRecycle
             return
          end
 
-         tSetup = linsolver.stats.precCompLin(end - linsolver.params.nSolveSinceLastPrecComp);
+         tSetup = linsolver.params.lastPrecSetupTime;
          nsolve = linsolver.nSolve;
 
          if ~sam.precJustComputed
@@ -139,7 +139,7 @@ classdef chronosRecycle < precRecycle
                   nAccumSAM = sam.nSolveSinceLastComp - obj.samBaselineSkipCount;
                   sam.Delta_T(nsolve) = sam.cumTSolveAfterComp - nAccumSAM * T0SAM;
 
-                  tSetupSAM = sam.CompLin(end - sam.nSolveSinceLastComp);
+                  tSetupSAM = sam.tTotalHist(end);
                   if sam.Delta_T(nsolve) > sam.alpha * tSetupSAM || sam.alpha < 0.
                      sam.requestComp = true;
                   end
@@ -171,12 +171,12 @@ classdef chronosRecycle < precRecycle
       end
 
       function Teff = computeEffectiveTime(~, Tend, D, Dref, T0, iter)
-         % Excess wall seconds realized over a fresh prec solving D decades (sum(Teff - T0));
-         % non-reducing or zero-iteration solves contribute zero excess (Teff = T0).
+         % Non-negative excess wall seconds realized over a fresh prec solving D decades
+         % (sum(Teff - T0)); faster-than-baseline, zero-iter, or non-reducing solves add 0.
          if iter <= 0 || D <= 0
             Teff = T0;
          else
-            Teff = T0 + (Tend - (D / Dref) * T0);
+            Teff = T0 + max(0, Tend - (D / Dref) * T0);
          end
       end
    end

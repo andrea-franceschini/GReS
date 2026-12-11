@@ -15,6 +15,10 @@ classdef CPR < preconditioner
 % The two corrections are combined multiplicatively to obtain the final
 % preconditioned vector.
 
+   properties (Constant)
+      SupportedVariables = ["pressure", "saturation"]
+   end
+
    properties (Access = public)
 
       % Decoupling strategy for Stage 1: 'quasi' (default) or 'true'
@@ -68,6 +72,11 @@ classdef CPR < preconditioner
 
       end
 
+      % Return supported variable names
+      function vars = getSupportedVariables(obj)
+         vars = obj.SupportedVariables;
+      end
+
       % Set sub-preconditioners for CPR (pressure stage)
       function setSubPrecs(obj, varargin)
          for k = 1:2:numel(varargin)
@@ -94,8 +103,13 @@ classdef CPR < preconditioner
       end
 
       % Delegate system rate scaling to pressure preconditioner
-      function [A, b] = scaleSystem(obj, A, b)
-         [A, b] = obj.AMGP.scaleSystem(A, b);
+      function [A, b, rowScale] = scaleSystem(obj, A, b)
+         [A, b, rowScale] = obj.AMGP.scaleSystem(A, b);
+      end
+
+      % Return effective recomputation setup time including pressure AMG and FSAI smoother
+      function t = getRecomputeSetupTime(obj)
+         t = obj.lastSelfTime() + obj.AMGP.getRecomputeSetupTime() + obj.FSAI.getRecomputeSetupTime();
       end
 
       % Propagate parent augmentation nonlinearity flag to pressure preconditioner
@@ -116,6 +130,14 @@ classdef CPR < preconditioner
          sBlk = obj.getVarBlocks("saturation");
          blocks = obj.getChildFreezeBlocks(obj.AMGP, pBlk, sBlk, ...
             @(mf, aux) obj.coupledSatBlocks(mf, aux), @(aux) isempty(aux));
+      end
+
+      % Return local blocks recyclable by pressure preconditioner and their coupled saturations
+      function blocks = getRecyclableBlocks(obj)
+         pBlk = obj.getPhysicsBlocks("pressure");
+         sBlk = obj.getVarBlocks("saturation");
+         blocks = obj.getChildRecyclableBlocks(obj.AMGP, pBlk, sBlk, ...
+            @(mf, aux) obj.coupledSatBlocks(mf, aux));
       end
 
       % Build timing tree including pressure AMG and full-system FSAI

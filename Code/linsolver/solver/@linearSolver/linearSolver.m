@@ -150,7 +150,7 @@ classdef linearSolver < handle
          obj.simparams = simparams;
 
          % Inspect matrix structure
-         obj.systemInfo = linearSolver.describeSystem(model, obj.DEBUGflag);
+         obj.systemInfo = linearSolver.describeSystem(model, obj.DEBUGflag, physname);
 
          % Check if Chronos is available
          ChronosDir = fullfile(gres_root,'ThirdPartyLibs','ChronosLab','sources');
@@ -209,15 +209,21 @@ classdef linearSolver < handle
             % First time solving request preconditioner computation
             obj.params.iter = -1;
             obj.params.lastRelres = 1e10;
+            obj.params.lastPrecSetupTime = 0;
 
             % Choose the tolerance and preconditioner recycling strategies
             obj.toleranceStrategy = chooseTolStrategy(simparams);
             obj.recycleStrategy = choosePrecRecycle(simparams);
 
             % Copy the Ruiz scaling class from the preconditioner
-            % and apply explicit user override when provided
+            % and apply explicit user override when provided (disabled for growing meshes)
             obj.Ruiz = obj.Prec.Ruiz;
-            if ~isempty(userScalingFlag)
+            if isa(obj.Prec, 'growing')
+               if isequal(userScalingFlag, true)
+                  gresLog().warning(3, 'Ruiz scaling is not supported for growing meshes; disabling scaling.');
+               end
+               obj.Ruiz.scalingFlag = false;
+            elseif ~isempty(userScalingFlag)
                obj.Ruiz.scalingFlag = userScalingFlag;
             else
                obj.Ruiz.scalingFlag = scalingFlag;
@@ -229,7 +235,7 @@ classdef linearSolver < handle
       varargout = printStats(obj,varargin)
 
       % Function to solve the system
-      [x,flag] = SolveLin(obj,A,b,time,nonlinIter);
+      [x,flag] = SolveLin(obj,A,b,time,nonlinIter,isRetry);
 
       % Function to get the total time taken by the linear solver for
       % preconditioner computation and solve step
@@ -263,7 +269,7 @@ classdef linearSolver < handle
 
    methods (Static)
       % Inspect system matrix structure from model
-      info = describeSystem(model, verbose);
+      info = describeSystem(model, verbose, physname);
 
       % Check whether all solvers and interfaces owning the specified blocks are linear
       isLin = areBlocksLinear(model, blocks);
@@ -284,6 +290,9 @@ classdef linearSolver < handle
       function info = applyPermutation(info, pBlk)
          pBlk = reshape(pBlk, 1, []);
          nTotalBlocks = info.nBlocks;
+         assert(isequal(sort(pBlk), 1:nTotalBlocks), ...
+            'linearSolver:InvalidBlockPermutation', ...
+            'Block permutation must be a bijection of 1:%d (got %d indices).', nTotalBlocks, numel(pBlk));
          info.pBlk = pBlk;
          
          % Check if the blocks are to be permuted

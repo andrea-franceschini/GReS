@@ -6,11 +6,9 @@ function [ChronosFlag,Prec] = chooseSinglePhys(obj,model,simparams,debugflag,phy
       scopedBlocks = obj.systemInfo.blocks(activeBlocks);
    end
 
-   % List of allowed physics
-   allowedPhysics = {'pressure', 'u', 'displacements'};
-
    % Supported Single Physics
-   if contains(physname, allowedPhysics)
+   phys = string(physname);
+   if isscalar(phys) && any(strcmpi(phys, aAMG.SupportedVariables))
       
       interfScoped = scopedBlocks([scopedBlocks.kind] == "interface");
       if isempty(interfScoped)

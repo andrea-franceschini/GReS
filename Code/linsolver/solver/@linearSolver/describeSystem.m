@@ -1,13 +1,15 @@
-function info = describeSystem(model, verbose)
+function info = describeSystem(model, verbose, physname)
 % DESCRIBESYSTEM Inspect model and describe the assembled matrix structure
 %
 % Usage:
 %   info = linearSolver.describeSystem(model, verbose)
+%   info = linearSolver.describeSystem(model, verbose, physname)
 %
 % Description:
 %   Inspects the domains, variables, and interfaces configured in model
 %   and details the global block matrix layout (domains followed by interface
-%   constraints), matching Model.setDoFLayout ordering.
+%   constraints), matching Model.setDoFLayout ordering. Optional physname
+%   filters the described system to the specified field(s).
 
    domains = model.domains;
    interfaces = model.interfaces;
@@ -91,21 +93,33 @@ function info = describeSystem(model, verbose)
       interfOffset = interfOffset + nIntVars(iI);
    end
 
+   % Restrict to requested physics field(s) when solving a split subsystem
+   hasFilter = nargin >= 3 && ~isempty(physname);
+   if hasFilter
+      blocks = blocks(ismember([blocks.varName], string(physname)));
+      nTotalBlocks = numel(blocks);
+      for b = 1:nTotalBlocks
+         blocks(b).blockIdx = b;
+      end
+   end
+
    couplings = {};
    if verbose
-      for iD = 1:nDom
-         dom = domains(iD);
-         dofm = dom.dofm;
-         offset = domVarOffsets(iD);
-         couplings = collectTreeCouplings(solverTrees{iD}, iD, dofm, offset, couplings);
+      if ~hasFilter
+         for iD = 1:nDom
+            dom = domains(iD);
+            dofm = dom.dofm;
+            offset = domVarOffsets(iD);
+            couplings = collectTreeCouplings(solverTrees{iD}, iD, dofm, offset, couplings);
+         end
       end
 
       for b = find([blocks.kind] == "interface")
          blk = blocks(b);
          sDomId = blk.domainId(1);
          mDomId = blk.domainId(2);
-         sBlock = domVarOffsets(sDomId) + domains(sDomId).dofm.getVariableId(blk.varName);
-         mBlock = domVarOffsets(mDomId) + domains(mDomId).dofm.getVariableId(blk.varName);
+         sBlock = find([blocks.kind] == "variable" & [blocks.domainId] == sDomId & [blocks.varName] == blk.varName, 1);
+         mBlock = find([blocks.kind] == "variable" & [blocks.domainId] == mDomId & [blocks.varName] == blk.varName, 1);
          couplings{end+1} = sprintf('Block (%d,%d) [%s]: couples block (%d,%d) (Domain %d, %s) with block (%d,%d) (Domain %d, %s)', ...
             b, b, blk.solverType, sBlock, sBlock, sDomId, blk.varName, ...
             mBlock, mBlock, mDomId, blk.varName); %#ok<AGROW>
