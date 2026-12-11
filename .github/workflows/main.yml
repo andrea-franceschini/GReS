@@ -127,17 +127,17 @@ jobs:
           generate-summary: true
           command: |
             try
-                initGReS(0);
-                run(fullfile(gres_root(), "Tutorial/firstSteps/firstSteps.mlx"));
+                [~] = evalc('initGReS(0);');
+                [~] = evalc('run(fullfile(gres_root(), "Tutorial/firstSteps/firstSteps.mlx"));');
                 cd(fullfile(gres_root(), "Tutorial/firstSteps"));
-                run("runFirstSteps.m");
-                run(fullfile(gres_root(), "Tutorial/grid/grid.mlx"));
-                run(fullfile(gres_root(), "Tutorial/terzaghiPoroelasticity/terzaghi.mlx"));
-                run(fullfile(gres_root(), "Tutorial/richardsUnsaturatedFlow/richards.mlx"));
-                run(fullfile(gres_root(), "Tutorial/stepBystepSimulation/stepByStep.mlx"));
-                run(fullfile(gres_root(), "Tutorial/sedimentation/sedimentation.mlx"));
+                [~] = evalc('run("runFirstSteps.m");');
+                [~] = evalc('run(fullfile(gres_root(), "Tutorial/grid/grid.mlx"));');
+                [~] = evalc('run(fullfile(gres_root(), "Tutorial/terzaghiPoroelasticity/terzaghi.mlx"));');
+                [~] = evalc('run(fullfile(gres_root(), "Tutorial/richardsUnsaturatedFlow/richards.mlx"));');
+                [~] = evalc('run(fullfile(gres_root(), "Tutorial/stepBystepSimulation/stepByStep.mlx"));');
+                [~] = evalc('run(fullfile(gres_root(), "Tutorial/sedimentation/sedimentation.mlx"));');
                 cd(fullfile(gres_root(), "Tutorial/utils"));
-                run("restart.m");
+                [~] = evalc('run("restart.m");');
             catch ME
                 disp(getReport(ME));
                 exit(1); % Mark job as failed
