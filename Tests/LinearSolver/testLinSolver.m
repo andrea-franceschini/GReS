@@ -40,23 +40,24 @@ nn = [16,25,35,45,55];
 linsolverTime = zeros(2,length(nn));
 for i = 1:length(nn)
    gridd = structuredMesh(nn(i),nn(i),nn(i),[0 100],[0 100],[0 10]);
+   gridd.processGeometry();
 
    bound = Boundaries(gridd,params.BoundaryConditions);
 
    printUtils = OutState(params.Output);
 
-   domain = Discretizer('Boundaries',bound,...
+   domain = Domain('Boundaries',bound,...
                         'Materials',mat,...
                         'Grid',gridd);
    domain.addPhysicsSolvers(params.Solver);
 
-   solver = NonLinearImplicit('simulationparameters',simParam,...
-                              'domains',domain,...
+   solver = BenchmarkNonLinearImplicit('simulationparameters',simParam,...
+                              'model',Model(domain),...
                               'output',printUtils);
    solver.simulationLoop();
 
    % Get the time needed for the solve step
-   linsolverTime(1,i) = solver.linsolver.aTimeSolve;
+   linsolverTime(1,i) = solver.linsolver.getTotalTime();
 
 end
 
@@ -79,6 +80,7 @@ mat = Materials(params.Materials);
 
 for i = 1:length(nn)
    gridd = structuredMesh(nn(i),nn(i),nn(i),[0 100],[0 100],[0 10]);
+   gridd.processGeometry();
 
    gaussOrder = 2;
 
@@ -86,18 +88,18 @@ for i = 1:length(nn)
 
    printUtils = OutState(params.Output);
 
-   domain = Discretizer('Boundaries',bound,...
+   domain = Domain('Boundaries',bound,...
                         'Materials',mat,...
                         'Grid',gridd);
    domain.addPhysicsSolvers(params.Solver);
 
-   solver = NonLinearImplicit('simulationparameters',simParam,...
-                              'domains',domain,...
+   solver = BenchmarkNonLinearImplicit('simulationparameters',simParam,...
+                              'model',Model(domain),...
                               'output',printUtils);
    solver.simulationLoop();
 
    % Get the time needed for the solve step and the preconditioner computation time
-   linsolverTime(2,i) = solver.linsolver.aTimeComp+solver.linsolver.aTimeSolve;
+   linsolverTime(2,i) = solver.linsolver.getTotalTime();
 
 end
 
@@ -135,24 +137,25 @@ nn = [8,12,16,20,24];
 linsolverTime = zeros(2,length(nn));
 for i = 1:length(nn)
    gridd = structuredMesh(nn(i),nn(i),nn(i),[0 100],[0 100],[0 10]);
+   gridd.processGeometry();
 
   
    bound = Boundaries(gridd,params.BoundaryConditions);
 
    printUtils = OutState(params.Output);
 
-   domain = Discretizer('Boundaries',bound,...
+   domain = Domain('Boundaries',bound,...
                         'Materials',mat,...
                         'Grid',gridd);
    domain.addPhysicsSolvers(params.Solver);
 
-   solver = NonLinearImplicit('simulationparameters',simParam,...
-                              'domains',domain,...
+   solver = BenchmarkNonLinearImplicit('simulationparameters',simParam,...
+                              'model',Model(domain),...
                               'output',printUtils);
    solver.simulationLoop();
 
    % Get the time needed for the solve step 
-   linsolverTime(1,i) = solver.linsolver.aTimeSolve;
+   linsolverTime(1,i) = solver.linsolver.getTotalTime();
 
 end
 
@@ -175,23 +178,24 @@ mat = Materials(params.Materials);
 
 for i = 1:length(nn)
    gridd = structuredMesh(nn(i),nn(i),nn(i),[0 100],[0 100],[0 10]);
+   gridd.processGeometry();
 
    bound = Boundaries(gridd,params.BoundaryConditions);
 
    printUtils = OutState(params.Output);
 
-   domain = Discretizer('Boundaries',bound,...
+   domain = Domain('Boundaries',bound,...
                         'Materials',mat,...
                         'Grid',gridd);
    domain.addPhysicsSolvers(params.Solver);
 
-   solver = NonLinearImplicit('simulationparameters',simParam,...
-                              'domains',domain,...
+   solver = BenchmarkNonLinearImplicit('simulationparameters',simParam,...
+                              'model',Model(domain),...
                               'output',printUtils);
    solver.simulationLoop();
 
    % Get the time needed for the solve step and the preconditioner computation time
-   linsolverTime(2,i) = solver.linsolver.aTimeComp+solver.linsolver.aTimeSolve;
+   linsolverTime(2,i) = solver.linsolver.getTotalTime();
 
 end
 

@@ -40,7 +40,7 @@ else % not open
   end
 
   % change the state after relaxation
-  if tau > tLimit
+  if tau >= tLimit
     if inState == ContactMode.stick
       outState = ContactMode.newSlip;
     else

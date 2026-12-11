@@ -15,12 +15,12 @@ domain = buildModel('deepAquifer.xml');
 
 % perform a fully coupled simulation
 solver = NonLinearImplicit('simulationparameters',simparams,...
-                           'domains',domain,...
+                           'model',Model(domain),...
                            'output',output);
 solver.simulationLoop();
 
 ref = load('referenceSol.mat');
-comp = domain.outstate.results;
+comp = solver.getResults([],"Domain_1");
 %%
 tol = 1e-3;
 assert(norm(ref.expDispl(:,1:end)-[comp.displacements])<tol)

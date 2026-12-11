@@ -75,20 +75,21 @@ classdef BiotFullyCoupled < PhysicsSolver
       computeMat(obj);
 
       % assign coupling blocks to jacobian
-      obj.domain.J{obj.fldMech,obj.fldFlow} = -obj.Q;
-      obj.domain.J{obj.fldFlow,obj.fldMech} = obj.Q';
+      model = obj.domain.model;
+      model.setJacobian(obj.domain,-obj.Q,obj.fldMech,obj.fldFlow);
+      model.setJacobian(obj.domain,obj.Q',obj.fldFlow,obj.fldMech);
 
       % add rhs from coupling contribution
       [rhsMech,rhsFlow] = computeRhs(obj);
-      obj.domain.rhs{obj.fldMech} = obj.domain.rhs{obj.fldMech} + rhsMech;
-      obj.domain.rhs{obj.fldFlow} = obj.domain.rhs{obj.fldFlow} + rhsFlow;
+      model.addResidual(obj.domain,rhsMech,obj.fldMech);
+      model.addResidual(obj.domain,rhsFlow,obj.fldFlow);
 
     end
 
     function computeMat(obj)
 
       % call method according to the discretization technique chosen
-      if isempty(obj.Q) || ~isLinear(obj)
+      if isempty(obj.Q)
         computeMatBiot(obj)
       end
     end
@@ -283,13 +284,8 @@ classdef BiotFullyCoupled < PhysicsSolver
       entsPoro = obj.domain.dofm.getActiveEntities(obj.fldMech,1);
       entsFlow = obj.domain.dofm.getActiveEntities(obj.fldFlow,1);
 
-      % get coupling blocks
-      Qmech = getJacobian(obj,obj.fldMech,obj.fldFlow);
-      Qflow = getJacobian(obj,obj.fldFlow,obj.fldMech);
-
-      % compute rhs
-      rhsMech = Qmech * dp(entsFlow);
-      rhsFlow = Qflow * (uCurr(entsPoro) - uOld(entsPoro));
+      rhsMech = -obj.Q * dp(entsFlow);
+      rhsFlow = obj.Q' * (uCurr(entsPoro) - uOld(entsPoro));
     end
 
     function initialize(obj)
@@ -372,29 +368,35 @@ classdef BiotFullyCoupled < PhysicsSolver
 
     end
 
-    function writeSolution(obj,fac,tID)
-
-      obj.flowSolver.writeSolution(fac,tID);
-      obj.mechSolver.writeSolution(fac,tID);
-
-
+    function values = writeSolution(obj,fac)
+      values = obj.flowSolver.writeSolution(fac);
+      mechanics = obj.mechSolver.writeSolution(fac);
+      fields = fieldnames(mechanics);
+      for i = 1:numel(fields)
+        name = fields{i};
+        values.(name) = mechanics.(name);
+      end
     end
 
 
     function out = isLinear(obj)
-      out = true;
+      out = obj.mechSolver.isLinear() && obj.flowSolver.isLinear();
     end
 
     function out = getFlowScheme(obj)
       out = obj.flowSolver.typeDiscretization;
     end
+
+    function out = getField(obj)
+      out = [obj.mechSolver.getField(), obj.flowSolver.getField()];
+    end
+
+    function sub = getSubSolvers(obj)
+      sub = {obj.mechSolver, obj.flowSolver};
+    end
   end
 
   methods (Static)
-
-    function out = getField()
-      out = [Poromechanics.getField(), SinglePhaseFlow.getField()];
-    end
 
     function out = isSymmetric()
       out = false;

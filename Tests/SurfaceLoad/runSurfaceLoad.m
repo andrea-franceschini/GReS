@@ -3,6 +3,14 @@ close all
 clc
 
 
+
+chronos force
+
+linsolv = struct('useIterative',1,...
+                 'saveMatType',"selected",...
+                 'saveMatSolves',1);
+
+
 sim = struct('Start',0.0,...
   'End',10,...
   'DtInit',0.25,...
@@ -10,7 +18,7 @@ sim = struct('Start',0.0,...
   'DtMin',1e-5,...
   'RelativeTolerance',1.e-8,...
   'AbsoluteTolerance',1.e-9, ...
-  'LinearSolver',struct('useMatlab',0));
+  'LinearSolver',linsolv);
 
 
 simParam = SimulationParameters(sim);
@@ -101,14 +109,14 @@ bc.addBCEvent("dir_Flow_TopDrained",'time',0.0,'value',0.0);
 out = OutState('outputFile',"Output/surfaceLoad",'printTimes',0:0.5:10);
 
 % discretizer
-domain = Discretizer('Boundaries', bc, ...
+domain = Domain('Boundaries', bc, ...
                      'Materials',  mat, ...
                      'Grid',       grid);
 
 domain.addPhysicsSolver("BiotFullyCoupled",'flowSolver',"SinglePhaseFlowFEM");
 
 
-solver = NonLinearImplicit('simulationparameters',simParam,'domains',domain, 'output', out);
+solver = NonLinearImplicit('simulationparameters',simParam,'model',Model(domain), 'output', out);
 gresLog().setVerbosity(2);
 solver.simulationLoop();
 
@@ -118,9 +126,11 @@ solver.simulationLoop();
 
 nodes = [143;215;287;359];
 
-disp = [out.results.displacements];
-press = [out.results.pressure];
-times = [out.results.time];
+domainResults = solver.getResults([],"Domain_1");
+disp = [domainResults.displacements];
+press = [domainResults.pressure];
+records = solver.getResults();
+times = [records.time];
 
 pressplot = press(nodes,:);
 dispPlot = disp(nodes*3,:);
@@ -141,7 +151,7 @@ ylim([-40 5])
 grid on
 
 
-timesInd = find(ismember([out.results.time],[1,2,3,5,10]));
+timesInd = find(ismember(times,[1,2,3,5,10]));
 nodes_subsidence = intersect(find(grid.coordinates(:,3) ==50),find(grid.coordinates(:,2) ==0));
 x = sort(grid.coordinates(nodes_subsidence,1));
 subs = sort(disp(3*nodes_subsidence,timesInd),'ascend');

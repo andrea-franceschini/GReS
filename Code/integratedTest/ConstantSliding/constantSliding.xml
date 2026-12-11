@@ -37,27 +37,13 @@
     </Solver>
   </Domain>
 
-  <Interface>
-    <SolidMechanicsContact
-                           masterDomain = "2"
-                           masterSurface = "3"
-                           slaveDomain = "1"
-                           slaveSurface = "1"
-                           augmentationParameter = "5e3"
-                           isSmooth = "0">
-
-      <Quadrature
-                  type = "SegmentBasedQuadrature"
-                  />
-
-
-      <Coulomb 
-               cohesion = "0" 
-               frictionAngle = "5.71" />
-
-    </SolidMechanicsContact>
-
-
+  <Interface slaveDomain="1" masterDomain="2" slaveSurface="1" masterSurface="3">
+    <Constraint>
+      <SolidMechanicsContact augmentationParameter="5e3" isSmooth="0">
+        <quadrature type="SegmentBasedQuadrature" />
+        <Coulomb cohesion="0" frictionAngle="5.71" />
+      </SolidMechanicsContact>
+    </Constraint>
   </Interface>
 
 </Problem>

@@ -6,7 +6,6 @@ classdef OutState < matlab.mixin.Copyable
   % 'folderName','folderName': specify name of output folder
 
   properties (Access = public)
-    results
     % model
     timeID = 1
     vtkFile
@@ -67,39 +66,48 @@ classdef OutState < matlab.mixin.Copyable
 
 
 
-    function writeVTKfile(obj,block,vtuName,grid,time,pointData3D,cellData3D,pointData2D,cellData2D,varargin)
+    function dataset = writeVTKfile(obj,block,vtuName,grid,time,pointDataCells,cellDataCells,pointDataBoundary,cellDataBoundary,varargin)
 
       % block: the xml block of the vtm file in which we write the vtu dataset
       % data struct: struct array with fields 'name' and 'data'
+      % Optional arguments are the output index and the VTM display label.
       if ~isempty(varargin)
         tID = varargin{1};
       else
         tID = obj.timeID;
       end
 
+      datasetLabel = vtuName;
+      if numel(varargin) >= 2
+        datasetLabel = varargin{2};
+      end
+
       vtmName = sprintf('output_%5.5i/%s',tID,vtuName);
       outName = sprintf('%s/%s.vtu',obj.vtkFileName,vtmName);
+      if isfile(outName)
+        error('GReS:DuplicateVTUFile','VTU file already written for this output: %s',outName);
+      end
 
       % call mex vtk writer
-      if ~all(isempty([cellData3D; pointData3D]))
+      if ~all(isempty([cellDataCells; pointDataCells]))
         cells = grid.cells;
         nodeList = grid.getFlatConnectivity("cells");
         vtkFmt = obj.resolveVTKFormat(grid.coordinates, nodeList, ...
-          cells.numVerts, pointData3D, cellData3D);
+          cells.numVerts, pointDataCells, cellDataCells);
         mxVTKWriter(outName, time, grid.coordinates, nodeList, cells.VTKType, ...
-          cells.numVerts, char(vtkFmt), pointData3D, cellData3D);
-      elseif ~all(isempty([cellData2D; pointData2D]))
+          cells.numVerts, char(vtkFmt), pointDataCells, cellDataCells);
+      elseif ~all(isempty([cellDataBoundary; pointDataBoundary]))
         surf = grid.surfaces;
         nodeList = grid.getFlatConnectivity("surfaces");
         vtkFmt = obj.resolveVTKFormat(grid.coordinates, nodeList, ...
-          surf.numVerts, pointData2D, cellData2D);
+          surf.numVerts, pointDataBoundary, cellDataBoundary);
         mxVTKWriter(outName, time, grid.coordinates, nodeList, surf.VTKType, ...
-          surf.numVerts, char(vtkFmt), pointData2D, cellData2D);
+          surf.numVerts, char(vtkFmt), pointDataBoundary, cellDataBoundary);
       end
 
       % write dataset to vtm block
       dataset = obj.vtkFile.createElement('DataSet');
-      dataset.setAttribute('name', vtuName);
+      dataset.setAttribute('name', datasetLabel);
       dataset.setAttribute('file', sprintf('%s.vtu',vtmName));
       % append dataset to vtm block
       block.appendChild(dataset);
@@ -120,7 +128,6 @@ classdef OutState < matlab.mixin.Copyable
     function reset(obj)
 
       obj.timeID = 1;
-      obj.results = [];
 
     end
 
@@ -146,9 +153,9 @@ classdef OutState < matlab.mixin.Copyable
         for i = 1 : length(outTimes)
           block = pvd.createElement('DataSet');
           block.setAttribute('timestep', sprintf('%e', outTimes(i)));
-          [~,fname,~] = fileparts(obj.vtkFileName);
+          [~,fname,ext] = fileparts(obj.vtkFileName);
           % standard naming for vtm files
-          vtmFileName = sprintf('%s/output_%5.5i.vtm',fname,i);
+          vtmFileName = sprintf('%s%s/output_%5.5i.vtm',fname,ext,i);
           block.setAttribute('file', vtmFileName);
           blocks.appendChild(block);
         end
@@ -161,10 +168,9 @@ classdef OutState < matlab.mixin.Copyable
       end
     end
 
-    function saveHistory(obj)
+    function saveHistory(obj,output)
       if obj.writeMatFile
-      output = obj.results;
-      save(strcat(obj.matFileName,'.mat'),"output")
+        save(strcat(obj.matFileName,'.mat'),"output")
       end
     end
 

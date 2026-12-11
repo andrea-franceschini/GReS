@@ -243,10 +243,11 @@ classdef TwoPhaseFlow < SinglePhaseFlowFVTPFA
       eqIdx = [dofm.getVariableId("pressure"); ...
         dofm.getVariableId("saturation")];
 
-      obj.domain.rhs{eqIdx(1)} = wet.val;
-      obj.domain.rhs{eqIdx(2)} = nwet.val;
-      obj.domain.J(eqIdx(1),eqIdx) = wet.jac;
-      obj.domain.J(eqIdx(2),eqIdx) = nwet.jac;
+      model = obj.domain.model;
+      model.setResidual(obj.domain,wet.val,eqIdx(1));
+      model.setResidual(obj.domain,nwet.val,eqIdx(2));
+      model.setJacobian(obj.domain,cell2mat(wet.jac),eqIdx(1),eqIdx);
+      model.setJacobian(obj.domain,cell2mat(nwet.jac),eqIdx(2),eqIdx);
 
     end
 
@@ -278,11 +279,11 @@ classdef TwoPhaseFlow < SinglePhaseFlowFVTPFA
       out = false;
     end
 
-    function writeSolution(obj,fac,tID)
+    function values = writeSolution(obj,fac)
       p = obj.domain.state.interpolate(fac,"pressure");
       sat = obj.domain.state.interpolate(fac,"saturation");
-      obj.domain.outstate.results(tID).pressure = p;
-      obj.domain.outstate.results(tID).saturation = sat;
+      values.pressure = p;
+      values.saturation = sat;
     end
 
 
@@ -307,6 +308,24 @@ classdef TwoPhaseFlow < SinglePhaseFlowFVTPFA
 
     end
 
+
+
+    function [mobility,dPressure,wetting,nonWetting] = computeMobility(obj,p,cellIds)
+      % Total volumetric mobility and the two phase contributions. The
+      % relative-permeability laws depend on saturation at fixed pressure.
+      if nargin < 3
+        neighbors = obj.grid.faces.neighbors(obj.isIntFaces,:);
+        cellIds = neighbors(:,1);
+        fromSecond = p(neighbors(:,2)) > p(cellIds);
+        cellIds(fromSecond) = neighbors(fromSecond,2);
+      end
+      sw = obj.getState("saturation");
+      sw = sw(cellIds(:));
+      wetting = obj.props.wet.relPerm(sw)./obj.props.wet.viscosity;
+      nonWetting = obj.props.nwet.relPerm(1-sw)./obj.props.nwet.viscosity;
+      mobility = wetting + nonWetting;
+      dPressure = zeros(size(mobility));
+    end
 
 
     function [wet,nwet] = computeFlowResidual(obj,dt,p,sW,pOld,sWOld,vol,volOld)
@@ -350,6 +369,10 @@ classdef TwoPhaseFlow < SinglePhaseFlowFVTPFA
       end
     end
 
+    function out = getField(~)
+      out = ["pressure","saturation"];
+      % saturation of the wetting phase
+    end
 
   end
 
@@ -418,18 +441,6 @@ classdef TwoPhaseFlow < SinglePhaseFlowFVTPFA
     end
 
   end
-
-
-
-
-
-  methods (Static)
-    function out = getField()
-      out = ["pressure","saturation"];
-      % saturation of the wetting phase
-    end
-  end
-
 
 end
 

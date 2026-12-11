@@ -1,105 +1,115 @@
-% Function to compute the Fixed Stress preconditioner
-function A = Compute(obj,A,symMat,varargin)
+% Compute the Fixed Stress preconditioner
+function A = Compute(obj, A, symMat, varargin)
+
+   if ~iscell(A)
+      error("Parent preconditioner not configured to run with multiphys multidomain");
+   end
+
+   tStart = tic;
 
    % Set the symmetry of the full preconditioner
-   obj.PrecSym = floor(sum(symMat,'all')/(size(symMat,1))^2);
+   obj.PrecSym = floor(sum(symMat, 'all') / (size(symMat, 1))^2);
 
-   % Determine whether mechanics AMG can be recycled
-   recycleMech = obj.isMechLinear && ~isempty(obj.AMGMech.Prec);
+   % Resolve local block indices
+   uBlk = obj.getPhysicsBlocks(["displacements", "fractureJump"]);
+   flowBlk = obj.getPhysicsBlocks(["pressure", "saturation"]);
+   pBlkVar = obj.getVarBlocks("pressure");
+   sBlkVar = obj.getVarBlocks("saturation");
 
-   % Compute and apply Ruiz diagonal scaling if requested at the fixedStress level
+   % Determine whether mechanics preconditioner can be recycled
+   mechLin = obj.isMechLinear();
+   recycleMech = mechLin && obj.isMechLinearOld;
+   obj.isMechLinearOld = mechLin;
+
+   % Apply Ruiz scaling (if owned here) and build mechanics preconditioner
+   tMech = 0;
    if recycleMech
-      A = obj.Ruiz.Compute(A, 'freezeBlocks', 1);
+      A = obj.Ruiz.Compute(A, 'freezeBlocks', uBlk);
    else
       A = obj.Ruiz.Compute(A);
+      obj.MechPrec.Ruiz = obj.Ruiz.slice(uBlk);
+      tIn = tic;
+      obj.MechPrec.Compute(A(uBlk, uBlk), symMat(uBlk, uBlk));
+      tMech = toc(tIn);
+   end
 
-      % Compute the test space (only needed when computing AMGMech)
-      TV0 = [];
-      for i = 1:obj.nDom
-         TV = mk_rbm_3d(obj.domain(i).grid.coordinates);
-         TV0 = [TV0;TV];
+   n1 = sum([obj.blockInfo(uBlk).nDof]);
+
+   % Time the flow part in case mechanics is reused
+   t_flow_start = tic;
+   dt = obj.solutionScheme.dt;
+
+   % Assemble fixed-stress Schur complement flow blocks per domain
+   % Pure-mechanics domains have no pressure block and are skipped automatically
+   S = A;
+   for b = pBlkVar
+      blk = obj.blockInfo(b);
+      dom = obj.domain(blk.domainId);
+      solvObj = dom.getPhysicsSolver(blk.solverType);
+
+      % Locate Biot coupling solver anywhere in the domain tree (skip pure-flow domains)
+      if blk.solverType == "GenericSolver"
+         solver = solvObj;
+      else
+         found = linearSolver.findSolvers(solvObj, "BiotFullyCoupled");
+         if isempty(found)
+            continue;
+         end
+         solver = found{1};
       end
 
-      % Scale the test space if needed
-      TV0 = obj.Ruiz.applyDinv(TV0,1);
+      % Compute domain fixed-stress relaxation matrix R = int (b^2 / K_dr) Np' Np
+      solver.computeRelaxationMatrix();
 
-      % Store mechanics matrix and compute mechanics AMG
-      obj.AMGMech.Compute(A{1,1},symMat(1,1),TV0,true);
+      % Locate matching saturation block on this domain (empty for single-phase Biot)
+      s = sBlkVar([obj.blockInfo(sBlkVar).domainId] == blk.domainId);
+
+      if isempty(s)
+         % Single-phase Biot: add rate-scaled relaxation directly to pressure diagonal block
+         RR_d = (1 / dt) * solver.R;
+         S{b, b} = S{b, b} + obj.Ruiz.scaleSparseMat(RR_d, b);
+      else
+         % Two-phase poromechanics: extract cell states and phase densities
+         % Keep diagR sparse to preserve matrix sparsity
+         diagR = diag(solver.R);
+         cIdx = dom.dofm.getFieldCells("pressure");
+         pState = dom.getState("pressure");
+         swState = dom.getState("saturation");
+         sp = pState(cIdx);
+         sw = swState(cIdx);
+
+         tpSolver = solver.getFlowSolver();
+         rhoW = tpSolver.props.wet.density(sp);
+         rhoNW = tpSolver.props.nwet.density(sp);
+
+         % Weight relaxation by wetting/non-wetting mass fractions in rate form (White et al. 2019)
+         d11_fs = (1 / dt) * (sw .* rhoW) .* diagR;
+         d21_fs = (1 / dt) * ((1 - sw) .* rhoNW) .* diagR;
+
+         % Add Ruiz-scaled relaxation to wetting (p,p) and non-wetting (s,p) blocks
+         S{b, b} = S{b, b} + obj.Ruiz.scaleDiag(d11_fs, b);
+         S{s, b} = S{s, b} + obj.Ruiz.scaleDiag(d21_fs, s, b);
+      end
    end
 
-   % Time the flow part in case the mechanics is reused
-   t_flow_start = tic;
+   % Propagate sliced Ruiz scaling and build the flow preconditioner
+   obj.FlowPrec.Ruiz = obj.Ruiz.slice(flowBlk);
+   tIn = tic;
+   obj.FlowPrec.Compute(S(flowBlk, flowBlk), symMat(flowBlk, flowBlk));
+   tFlow = toc(tIn);
 
-   if strcmpi(obj.flowPrecType,'CPR')
-      % Coupled mechanics and two-phase flow (3x3 block system as in White et al. 2019)
-      % Block 1: Displacements (u)
-      % Block 2: Pressure (p)
-      % Block 3: Saturation (s)
-      
-      % Store coupling block
-      Afu = [A{2,1}; A{3,1}];
-
-      % Compute fixed-stress relaxation matrix D^(FS)
-      solver = obj.domain(1).getPhysicsSolver("MultiphasePoromechanics");
-      solver.computeRelaxationMatrix();
-      RR = solver.R;
-      
-      pState = obj.domain(1).getState("pressure");
-      swState = obj.domain(1).getState("saturation");
-      cIdx = obj.domain(1).dofm.getFieldCells("pressure");
-      tpSolver = solver.getFlowSolver();
-
-      sp = pState(cIdx);
-      sw = swState(cIdx);
-
-      rhoW = tpSolver.props.wet.density(sp);
-      rhoNW = tpSolver.props.nwet.density(sp);
-
-      dt = obj.problemsolver.dt;
-
-      % Keep diagR sparse; do not convert to full to preserve matrix sparsity
-      diagR = diag(RR);
-      d11_fs = (1 / dt) * (sw .* rhoW) .* diagR;
-      d21_fs = (1 / dt) * ((1 - sw) .* rhoNW) .* diagR;
-
-      % Scale relaxation matrix blocks directly using Ruiz scaling function
-      D11_mat = obj.Ruiz.scaleDiag(d11_fs, 2);
-      D21_mat = obj.Ruiz.scaleDiag(d21_fs, 3, 2);
-
-      % Form approximate Schur complement flow operator S_ff^(FS) = Aff + D^(FS)
-      S_ff = {A{2,2} + D11_mat, A{2,3}; ...
-              A{3,2} + D21_mat, A{3,3}};
-      
-      % Get mechanics dimension for ApplyLeft
-      n1 = size(A{1,1}, 1);
-
-      % Compute CPR preconditioner for S_ff
-      obj.FlowPrec.Compute(S_ff);
-      
-      % Bind required blocks directly into Apply_L closure
-      obj.Apply_L = @(b) obj.ApplyLeft(b, n1, Afu);
-      obj.Apply_R = @(b) obj.ApplyRight(b);
-
+   % Bind block-triangular preconditioner application
+   if ~isempty(sBlkVar)
+      Afu = cell2matrix(A(flowBlk, uBlk));
+      obj.Apply_L = @(b) obj.applyLeftMultLower(b, n1, Afu);
    else
-      % Single-phase flow
-      % Get the relaxation matrix
-      solver = obj.domain.getPhysicsSolver("BiotFullyCoupled");
-      solver.computeRelaxationMatrix();
-      RR = (1 / obj.problemsolver.dt) * solver.R;
-      
-      % Compute the approximated Schur complement
-      S = A{2,2} + obj.Ruiz.scaleMat(RR,2);
-
-      % Scale the test space if needed
-      TVFlux = obj.Ruiz.applyDinv(ones(size(S,1),1),2);
-
-      % Compute the amg for block 22 (fluids)
-      obj.FlowPrec.Compute(S,symMat(2,2),TVFlux);
-
-      obj.Apply_L = @(x) obj.ApplyLeft(x,A{1,1},A{1,2});
-      obj.Apply_R = @(x) obj.ApplyRight(x);
+      Auf = cell2matrix(A(uBlk, flowBlk));
+      obj.Apply_L = @(b) obj.ApplyLeftUpper(b, n1, Auf);
    end
+   obj.Apply_R = @(x) obj.ApplyRight(x);
 
    obj.tSetupFlow = toc(t_flow_start);
-end
 
+   tTot = toc(tStart);
+   obj.recordSetupTime(max(0, tTot - tMech - tFlow), tMech + tFlow);
+end

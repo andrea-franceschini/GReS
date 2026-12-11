@@ -1,25 +1,16 @@
 function [A] = Compute(obj,A,symm,varargin)
 
+   tStart = tic;
+
+   symm = isequal(sum(diag(symm)), size(symm, 1));
+
    if iscell(A)
-      % Ruiz is done only here as it is entered only if the problem to be
-      % solved is a single physics using amg as a preconditioner. In the
-      % other cases is handled in the block preconditioners
-   
-      % Compute and apply Ruiz diagonal scaling if requested
-      if ~isempty(obj.Ruiz)
-         A = obj.Ruiz.Compute(A);
-      end
-   
-      % Convert the matrix to sparse double
-      A = A{1,1};
+      % Apply Ruiz diagonal scaling if owned at this level, then assemble sparse matrix
+      A = obj.Ruiz.Compute(A);
+      A = cell2matrix(A);
    end
 
-   % If sym == 0 then the matrix is nonsymmetric
-   if ~symm
-      obj.PrecSym = false;
-   else
-      obj.PrecSym = true;
-   end
+   obj.PrecSym = logical(symm);
 
    % Compute the FSAI preconditioner
    obj.Prec = smoother(A, symm, obj.param, obj.DEBUGflag);
@@ -28,7 +19,9 @@ function [A] = Compute(obj,A,symm,varargin)
    obj.posDef = obj.Prec.is_posdef;
 
    % Define Mfun
-   obj.Apply_L = @(r) obj.ApplyLeft(r,A);
+   obj.Apply_L = @(r) obj.ApplyLeft(r);
    obj.Apply_R = @(r) obj.ApplyRight(r);
+
+   obj.recordSetupTime(toc(tStart), 0);
 
 end

@@ -76,7 +76,7 @@ solver = EvolvingGrid('simulationparameters',simParam,...
 solver.simulationLoop();
 
 % Solution
-sol = printUtils.results;
+sol = solver.getResults([],"Domain_1");
 time = printUtils.timeList;
 clearvars -except sol errorTol time ref
 

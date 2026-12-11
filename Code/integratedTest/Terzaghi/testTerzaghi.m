@@ -26,8 +26,10 @@ switch elemShape
   case 'tetra'
     grid = Grid();
     grid.importMesh('Input/Mesh/Column_tetra.msh');
+    grid.processGeometry();
   case 'hexa'
     grid = structuredMesh(1,1,10,[0 1],[0 1],[0 10]);
+    grid.processGeometry();
 end
 
 simParam = SimulationParameters("Input/simParam.xml");
@@ -40,7 +42,7 @@ printUtils = OutState('Input/output.xml');
 bound = Boundaries(grid,'Input/boundaryConditions.xml');
 
 % create the Discretizer (key-value pair input)
-domain = Discretizer('grid',grid,...
+domain = Domain('grid',grid,...
                      'materials',mat,...
                      'boundaries',bound);
 
@@ -65,11 +67,11 @@ applyTerzaghiIC(domain.state,mat,grid,-10);
 switch scheme
   case 'FC'
     solver = NonLinearImplicit('simulationparameters',simParam,...
-      'domains',domain,...
+      'model',Model(domain),...
       'output',printUtils);
   case 'FS'
     solver = FixedStressSplit('simulationparameters',simParam,...
-                              'domains',domain,...
+                              'model',Model(domain),...
                               'output',printUtils,...
                               'maxiterations',20,...
                               'reltolerance',1e-5);
@@ -88,8 +90,9 @@ function validate(solver)
 
 [pAnalytical,uAnalytical] = computeAnalyticalSolution(solver,-10);
 
-pNumerical = [solver.output.results.pressure];
-uNumerical = [solver.output.results.displacements];
+domainResults = solver.getResults([],"Domain_1");
+pNumerical = [domainResults.pressure];
+uNumerical = [domainResults.displacements];
 
 
 for i = 1:numel(solver.output.timeList)
@@ -124,8 +127,8 @@ function [p,u] = computeAnalyticalSolution(solv,F)
 % number of terms for analyitcal soluton series
 nm = 1000;
 
-mat = solv.domains.materials;
-grid = solv.domains.grid;
+mat = solv.model.domains.materials;
+grid = solv.model.domains.grid;
 coord = grid.coordinates;
 cells = grid.cells;
 
@@ -161,8 +164,8 @@ gamma = B*(1+nuU)/(3*(1-nuU));
 
 zu = coord(:,3);
 
-sName = solv.domains.solverNames{1};
-biotSolv = solv.domains.getPhysicsSolver(sName);
+sName = solv.model.domains.solverNames{1};
+biotSolv = solv.model.domains.getPhysicsSolver(sName);
 
 flowScheme = biotSolv.getFlowScheme;
 
@@ -172,7 +175,7 @@ else
   zp = zu;
 end
 
-time = solv.domains.outstate.timeList;
+time = solv.model.domains.outstate.timeList;
 
 zu = reshape(zu,1,[]);
 zp = reshape(zp,1,[]);

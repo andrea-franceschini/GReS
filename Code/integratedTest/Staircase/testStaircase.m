@@ -82,7 +82,7 @@ for k = 1:numel(surfaceTags)
 end
 % No flow boundary conditions => natural zero flux. No top displacement BC.
 
-domain = Discretizer('Boundaries',bc,'Materials',materials,'Grid',grid);
+domain = Domain('Boundaries',bc,'Materials',materials,'Grid',grid);
 % Both seal and channel participate in two-phase flow and mechanics.
 domain.addPhysicsSolver("MultiphasePoromechanics", ...
     'Flow',struct('targetRegions',[1,2]));
@@ -125,13 +125,15 @@ simparams = SimulationParameters(simpar);
 
 out = OutState('printTimes',0:day:simpar.End);
 
-solver = NonLinearImplicit('domains',domain, ...
+solver = NonLinearImplicit('model',Model(domain), ...
     'simulationparameters',simparams,'output',out);
 solver.simulationLoop();
 
 c = grid.cells.num - (0.5*n(1) - 1)*n(2);
-sat = out.results(end).saturation(c);
-uz = out.results(end).displacements(end);
+records = solver.getResults();
+last = records(end).value.Domain_1;
+sat = last.saturation(c);
+uz = last.displacements(end);
 tol = 1e-4;
 assert(abs(sat - 0.373051)/sat < 1e-3,'Saturation not validated')
 assert(abs(uz - 0.0741527)/uz < 1e-3,'Vertical stress not validated')

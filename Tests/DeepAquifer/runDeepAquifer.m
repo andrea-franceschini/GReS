@@ -19,7 +19,7 @@ domain = buildModel(params);
 
 % perform a fully coupled simulation
 solver = NonLinearImplicit('simulationparameters',simparams,...
-                           'domains',domain,...
+                           'model',Model(domain),...
                            'output',printUtils);
 solver.simulationLoop();
 
@@ -33,9 +33,11 @@ if true
     mkdir(figures_dir)
   end
 
-  pressure = [domain.outstate.results.pressure];
-  displacements = [domain.outstate.results.displacements];
-  expTime = [domain.outstate.results.time];
+  domainResults = solver.getResults([],"Domain_1");
+  pressure = [domainResults.pressure];
+  displacements = [domainResults.displacements];
+  records = solver.getResults();
+  expTime = [records.time];
 
   topol = domain.grid;
   centers = topol.cells.center;
