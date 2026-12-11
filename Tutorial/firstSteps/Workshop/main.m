@@ -206,8 +206,19 @@ bc.addBC( ...
     'variable',       "displacements");
 
 flowModel = load(fullfile('Output', 'flowClay.mat'));
-time     = [flowModel.output.time];
-pressure = [flowModel.output.pressure];
+records = flowModel.output;
+if isfield(records,'value')
+    values = [records.value];
+    flowResults = [values.Domain_1];
+    time = [records.time];
+elseif isfield(records,'Domain_1')
+    flowResults = [records.Domain_1];
+    time = [flowResults.time];
+else
+    flowResults = records;
+    time = [records.time];
+end
+pressure = [flowResults.pressure];
 
 % Apply pressure changes relative to the first saved flow state.
 deltaPressure = pressure - pressure(:, 1);
