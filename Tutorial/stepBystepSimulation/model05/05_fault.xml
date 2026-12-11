@@ -6,7 +6,7 @@
 
   <SimulationParameters
                         Start="0.0"
-                        End ="0.999"
+                        End ="1.0"
                         DtInit=".1"
                         DtMin ="1e-5"
                         DtMax =".25"
@@ -28,25 +28,16 @@
     <SolidMechanicsContact
                            masterDomain = "2" masterSurface = "6"
                            slaveDomain = "1" slaveSurface = "5"
-                           multiplierType="P0">
+                           multiplierType="P0"
+                           augmentationParameter = "1e4"
+                           isSmooth = "0">
 
       <Coulomb
                cohesion = "0.1"
                frictionAngle = "30" />
 
       <ActiveSet
-                 resetActiveSet = "0"
                  forceStickBoundary = "z" >>
-
-        <Tolerances
-                    sliding = "5e-4"
-                    normalGap = "1e-4"
-                    normalTraction = "-1e-2"
-                    tangentialViolation = "1e-5"
-                    minLimitTraction = "1e-4"
-                    areaChange = "1e-4"
-                    maxActiveSetChange = "6"
-                    />
 
       </ActiveSet>
 

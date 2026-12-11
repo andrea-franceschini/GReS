@@ -131,12 +131,12 @@ jobs:
                 run(fullfile(gres_root(), "Tutorial/firstSteps/firstSteps.mlx"));
                 cd(fullfile(gres_root(), "Tutorial/firstSteps"));
                 run("runFirstSteps.m");
-                run(fullfile(gres_root(), "Tutorial/grid/gridm.mlx"));
+                run(fullfile(gres_root(), "Tutorial/grid/grid.mlx"));
                 run(fullfile(gres_root(), "Tutorial/terzaghiPoroelasticity/terzaghi.mlx"));
                 run(fullfile(gres_root(), "Tutorial/richardsUnsaturatedFlow/richards.mlx"));
                 run(fullfile(gres_root(), "Tutorial/stepBystepSimulation/stepByStep.mlx"));
                 run(fullfile(gres_root(), "Tutorial/sedimentation/sedimentation.mlx"));
-                cd(fullfile(gres_root(), "Tutorial/tipstricks"));
+                cd(fullfile(gres_root(), "Tutorial/utils"));
                 run("restart.m");
             catch ME
                 disp(getReport(ME));
