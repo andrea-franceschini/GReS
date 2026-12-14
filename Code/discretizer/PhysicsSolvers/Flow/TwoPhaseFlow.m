@@ -203,18 +203,10 @@ classdef TwoPhaseFlow < SinglePhaseFlowFVTPFA
 
       end
 
-      % vertical equilibrium
-      % g = 9.8066;     % gravity acceleration
-      % equil = ode23(@(z,p) g.* rhoO(p), [0, max(G.cells.centroids(:,3))], pR);
       cIdx = obj.domain.dofm.getActiveEntities('pressure');
       p0    = obj.getState.pressure(cIdx);
       sW0   = obj.getState.saturation(cIdx);
       [obj.ops.p, obj.ops.sw]    = initVariablesADI(p0, sW0);
-
-      % gravity reset off
-      % msg = sprintf("Gravity not yet supported in %s solver",class(obj));
-      % gresLog().log(3,msg);
-
 
     end
 
@@ -347,11 +339,15 @@ classdef TwoPhaseFlow < SinglePhaseFlowFVTPFA
       mobW  = w.relPerm(sW)./w.viscosity;
       mobNW = nw.relPerm(1-sW)./nw.viscosity;
 
+      % GReS uses elevation increasing upward and gravity acting downward.
       g = norm(gravity);
       dp = obj.ops.grad(p);
-
-      dpW  = dp + g*obj.ops.avg(rW).*obj.ops.gradz;
-      dpNW = dp + g*obj.ops.avg(rNW).*obj.ops.gradz;
+      dpW = dp;
+      dpNW = dp;
+      if g > 0
+        dpW = dp + g*obj.faceDensity(rW,value(sW) > 0).*obj.ops.gradz;
+        dpNW = dp + g*obj.faceDensity(rNW,value(sW) < 1).*obj.ops.gradz;
+      end
 
       vW = -obj.ops.upw(value(dpW)<=0,rW.*mobW).*T.*dpW;
       vNW = -obj.ops.upw(value(dpNW)<=0,rNW.*mobNW).*T.*dpNW;
@@ -363,7 +359,7 @@ classdef TwoPhaseFlow < SinglePhaseFlowFVTPFA
         + dt * obj.ops.div(vNW);
 
       if ~isempty(obj.wellModel)
-        [qw,qnw] = obj.addWellFlux(mobW,mobNW,rW,rNW);
+        [qw,qnw] = obj.addWellFlux(mobW,mobNW,rW,rNW,g);
         wet  = wet  - dt * qw;
         nwet = nwet - dt * qnw;
       end
@@ -387,10 +383,17 @@ classdef TwoPhaseFlow < SinglePhaseFlowFVTPFA
   methods (Access=private)
 
 
-    function [wetFlux,nwetFlux] = addWellFlux(obj,mobW,mobNW,rhoW,rhoNW)
+    function rhoFace = faceDensity(obj,rho,present)
+      % Average over the neighboring cells in which this phase is present.
+      fractionPresent = obj.ops.avg(double(present));
+      rhoFace = obj.ops.avg(rho.*present)./max(fractionPresent,0.5);
+    end
+
+
+    function [wetFlux,nwetFlux] = addWellFlux(obj,mobW,mobNW,rhoW,rhoNW,g)
 
       % Signed mass sources: + injection, - production.
-      % BHP is interpreted at completion elevation (no well gravity term).
+      % BHP is specified at the well reference elevation.
       % Pure-phase injectors are supported; mixed surface compositions need PVT.
       p = obj.ops.p;
       wetFlux = 0*p;
@@ -409,19 +412,26 @@ classdef TwoPhaseFlow < SinglePhaseFlowFVTPFA
           "WI must be scalar or have one entry per completion.");
         assert(all(isfinite(WI) & WI > 0),"Well indices must be positive and finite.");
         assert(isscalar(pbh) && isfinite(pbh),"Expected a finite scalar BHP.");
-        phi = WI .* (pbh-p(c));
+        dp = pbh-p(c);
+        phiW = WI .* dp;
+        phiNW = phiW;
+        if g > 0
+          head = g*W.dZ(:);
+          phiW = WI .* (dp + rhoW(c).*head);
+          phiNW = WI .* (dp + rhoNW(c).*head);
+        end
 
         if W.sign == 1
           comp = W.comp(:);
           assert(numel(comp)==2 && all(comp>=0) && ...
             abs(sum(comp)-1)<1e-12 && nnz(comp)==1, ...
             "Use a pure-phase injection composition, e.g. [1 0].");
-          fw = comp(1).*totMob(c).*rhoW(c).*phi;
-          fnw = comp(2).*totMob(c).*rhoNW(c).*phi;
+          fw = comp(1).*totMob(c).*rhoW(c).*phiW;
+          fnw = comp(2).*totMob(c).*rhoNW(c).*phiNW;
         elseif W.sign == -1
-          % phi is negative during production: no additional minus here.
-          fw = mobW(c).*rhoW(c).*phi;
-          fnw = mobNW(c).*rhoNW(c).*phi;
+          % The phase potential already carries the sign of production.
+          fw = mobW(c).*rhoW(c).*phiW;
+          fnw = mobNW(c).*rhoNW(c).*phiNW;
         else
           error("Well sign must be +1 or -1.");
         end
