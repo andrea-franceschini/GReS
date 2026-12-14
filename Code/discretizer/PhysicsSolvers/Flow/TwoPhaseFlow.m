@@ -211,9 +211,9 @@ classdef TwoPhaseFlow < SinglePhaseFlowFVTPFA
       sW0   = obj.getState.saturation(cIdx);
       [obj.ops.p, obj.ops.sw]    = initVariablesADI(p0, sW0);
 
-      gravity reset off
-      msg = sprintf("Gravity not yet supported in %s solver",class(obj));
-      gresLog().log(3,msg);
+      % gravity reset off
+      % msg = sprintf("Gravity not yet supported in %s solver",class(obj));
+      % gresLog().log(3,msg);
 
 
     end
