@@ -20,7 +20,7 @@ git clone https://github.com/andrea-franceschini/GReS.git
 cd GReS
 ```
 
-**Optional — Download third-party libraries.** Third-party libraries are provided as Git submodules. If you need them, run the following command from the GReS root directory:
+Third-party libraries are provided as Git submodules. If you need them, run the following command from the GReS root directory:
 
 ```bash
 git submodule update --init --recursive
