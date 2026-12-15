@@ -11,15 +11,28 @@ We invite you to explore GReS and leverage its powerful capabilities for your ge
 
 ## Getting started
 
-### Initializing GReS
+### Download and initialization
 
-Before using GReS, its directories must be added to the MATLAB search path.
-To do so, navigate to the GReS root directory in MATLAB and run:
+Clone the GReS repository from a terminal:
 
-​```initGReS​```
+```bash
+git clone https://github.com/andrea-franceschini/GReS.git
+cd GReS
+```
 
-This command initializes the GReS environment and makes its functions and classes accessible from any working directory.
-This action must be performed at the beginning of each new MATLAB session before running any GReS simulation.
+**Optional — Download third-party libraries.** Third-party libraries are provided as Git submodules. If you need them, run the following command from the GReS root directory:
+
+```bash
+git submodule update --init --recursive
+```
+
+To initialize GReS, set the MATLAB current folder to the GReS root directory and run:
+
+```matlab
+initGReS
+```
+
+This adds the GReS directories to the MATLAB search path so you can use its functions and classes from any working folder. Run `initGReS` once per MATLAB session before using GReS.
 
 ### Compiling MEX functions
 
