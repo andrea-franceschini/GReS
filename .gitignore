@@ -28,6 +28,7 @@
 *.mexw64
 *.mexa64
 *.mexmaca64
+*.mexmaci64
 
 # Executables
 *.exe
