@@ -223,12 +223,12 @@ classdef (Abstract) PhysicsSolver < handle
         return
       end
 
-      domain = obj.domain;
-      field = domain.bcs.getVariable(bcId);
+      dom = obj.domain;
+      field = dom.bcs.getVariable(bcId);
       active = bcDofs ~= 0;
-      nDofs = domain.dofm.getNumbDoF(field);
+      nDofs = dom.dofm.getNumbDoF(field);
       residual = sparse(bcDofs(active),1,-bcVals(active),nDofs,1);
-      domain.model.addResidual(domain,residual,field);
+      dom.model.addResidual(dom,residual,field);
 
     end
 
@@ -239,9 +239,9 @@ classdef (Abstract) PhysicsSolver < handle
         return
       end
 
-      domain = obj.domain;
-      field = domain.bcs.getVariable(bcId);
-      domain.model.applyDirichlet(domain,field,bcDofs(bcDofs ~= 0),obj.isSymmetric());
+      dom = obj.domain;
+      field = dom.bcs.getVariable(bcId);
+      dom.model.applyDirichlet(dom,field,bcDofs(bcDofs ~= 0),obj.isSymmetric());
 
     end
 
