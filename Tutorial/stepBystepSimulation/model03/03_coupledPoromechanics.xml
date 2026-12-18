@@ -30,13 +30,4 @@ in a nonConforming simulation.
           />
 
 
-
-  <Solver>
-    <BiotFullyCoupled>
-      <Poromechanics />
-      <SinglePhaseFlowFVTPFA targetRegions = "1"/>
-    </BiotFullyCoupled>
-  </Solver>
-
-
 </Problem>

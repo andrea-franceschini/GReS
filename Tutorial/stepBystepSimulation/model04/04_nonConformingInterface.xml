@@ -3,22 +3,17 @@
 
 <Problem>
 
-  <simParam>
-    <Time
-          Start="0."
-          End ="1.01"
-          DtInit=".1"
-          DtMin ="1e-5"
-          DtMax =".1"
-          incrementFactor = "1.0"
-          choppingFactor = "2" />
-
-    <Solver
+  <SimulationParameters
+            Start="0."
+            End ="1.01"
+            DtInit="0.1"
+            DtMin ="1e-5"
+            DtMax ="0.1"
+            incrementFactor = "1.0"
+            choppingFactor = "2"
             RelativeTolerance = "1.e-10"
             AbsoluteTolerance = "1.e-8"
             />
-  </simParam>
-
 
   <Output printTimes=".1,.25,.5,1"
           outputFile="model04/Output04/results"
@@ -28,12 +23,11 @@
 
   <Interface>
     <MeshTying
-               multiplierType="P0">
-
-      <Master domainId="2" surfaceTag="6"/>
-      <Slave  domainId="1" surfaceTag="5"/>
-
+               masterDomain = "2" masterSurface = "6"
+               slaveDomain = "1" slaveSurface = "5"
+               multiplierType = "P0">
     </MeshTying>
+
 
   </Interface>
 
