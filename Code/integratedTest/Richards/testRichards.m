@@ -25,6 +25,7 @@ simParam = SimulationParameters(fullfile('Input','simParam.xml'));
 % Create the topology object
 grid = Grid();
 grid.importMesh(fullfile('Input','Mesh','Column.msh'));
+grid.processGeometry();
 
 % Creating boundaries conditions.
 bound = Boundaries(grid,"Input/richardsBCs.xml");
@@ -53,8 +54,8 @@ printUtils = OutState('printTimes',[5;10]);
 
 
 % Create object handling construction of Jacobian and rhs of the model
-% linSyst = Discretizer(model,simParam,dofmanager,grid,mat,GaussPts);
-domain = Discretizer('grid',grid,...
+% linSyst = Domain(model,simParam,dofmanager,grid,mat,GaussPts);
+domain = Domain('grid',grid,...
                      'materials',mat,...
                      'boundaries',bound);
 
@@ -65,12 +66,12 @@ setState(domain,getFluid(mat).getSpecificWeight()*(wLev-z),"pressure");
 
 % Solve the problem
 solver = NonLinearImplicit('simulationparameters',simParam,...
-                           'domains',domain,...
+                           'model',Model(domain),...
                            'output',printUtils);
 solver.simulationLoop();
 
 
-sol = solver.output.results;
+sol = solver.getResults([],"Domain_1");
 
 end
 

@@ -92,7 +92,7 @@
 
 
   <Solver>
-    <Poromechanics/>
+    <SolidMechanics/>
   </Solver>
 
 

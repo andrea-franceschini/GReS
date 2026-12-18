@@ -6,8 +6,6 @@ classdef EvolvingGrid < SolutionScheme
 
   properties (SetAccess = protected,GetAccess=public)
     iterNL = 0          % nonlinear iteration number
-    targetVariables     % variables currently solved for
-    field
     physics
     isBackStep = false
     freezeAt
@@ -31,11 +29,8 @@ classdef EvolvingGrid < SolutionScheme
 
       gresLog().log(1,'Iter     ||rhs||     ||rhs||/||rhs_0||\n');
 
-      obj.physics.applyDirVal(obj.t);
-      obj.physics.assembleSystem(obj.dt);
-      obj.physics.applyBC(obj.field,obj.t);
-
-      rhs = obj.domains.rhs;
+      obj.model.assembleSystem(obj.dt);
+      rhs = obj.model.res;
       rhsNorm = norm(cell2mat(rhs),2);
       rhsNormIt0 = rhsNorm;
 
@@ -50,21 +45,11 @@ classdef EvolvingGrid < SolutionScheme
       while (~converged) && (obj.iterNL < obj.simparams.itMaxNR)
         obj.iterNL = obj.iterNL + 1;
 
-        J = obj.domains.J;
+        du = solve(obj,obj.model.J,rhs,obj.iterNL);
+        obj.model.updateState(du);
+        obj.model.assembleSystem(obj.dt);
 
-        % solve linear system
-        du = solve(obj,J,rhs);
-
-        % update simulation state with linear system solution
-        obj.physics.updateState(du);
-
-        % reassemble system
-        obj.physics.assembleSystem(obj.dt);
-
-        % apply boundary condition
-        obj.physics.applyBC(obj.t);
-
-        rhs = obj.domains.rhs;
+        rhs = obj.model.res;
         rhsNorm = norm(cell2mat(rhs),2);
         gresLog().log(1,'%d     %e     %e\n',obj.iterNL,rhsNorm,rhsNorm/rhsNormIt0);
 
@@ -81,52 +66,24 @@ classdef EvolvingGrid < SolutionScheme
 
   methods (Access = protected)
     function setSolutionScheme(obj,varargin)
-      default = struct('simulationparameters',SimulationParameters.empty,...
-                       'output',missing,...
-                       'domains',Discretizer.empty,...
-                       'growprint',0,...
-                       'intervalprint',missing,...
-                       'freezeCbAt',double.empty);
-      params = readInput(default,varargin{:});
+      setSolutionScheme@SolutionScheme(obj,varargin{:});
+      params = readInput(struct('growprint',0,'intervalprint',missing, ...
+        'freezeCbAt',double.empty),varargin{:});
 
-      obj.simparams = params.simulationparameters;
-      obj.domains = params.domains;
-      if ~ismissing(params.output)
-        obj.output = params.output;
-      end
+      assert(isscalar(obj.model.domains) && isempty(obj.model.interfaces), ...
+        "EvolvingGrid requires a single domain without interfaces.");
+      domain = obj.model.domains;
+      assert(isequal(domain.solverNames,"Sedimentation"), ...
+        "EvolvingGrid requires the Sedimentation solver.");
+      obj.physics = domain.getPhysicsSolver("Sedimentation");
 
       obj.freezeAt = params.freezeCbAt;
       obj.printGrow = logical(params.growprint);
       obj.printInterv = params.intervalprint;
       if ismissing(obj.printInterv)
-        % Define an interval outside of the simulation
-        tf = params.simulationparameters.tMax+params.simulationparameters.dtMax;
+        tf = obj.simparams.tMax + obj.simparams.dtMax;
         obj.printInterv = [tf, 2*tf];
-      end      
-
-      obj.nDom = numel(obj.domains);
-      obj.nInterf = numel(obj.interfaces);      
-      obj.nVars = 1;
-
-      assert(~isempty(obj.simparams),"Input 'simulationParameters'" + ...
-        " is required for SolutionScheme")
-      assert(obj.nDom == 1,"Only one domain is admitted when using EvolvingGrid");
-    end
-    
-    function setLinearSolver(obj,varargin)
-      % Sets the linear solver and checks for eventual user input parameters
-      if isempty(varargin)
-        physname = [];
-      else
-        % check if the user provided the physics
-        physname = varargin{1};
       end
-
-      solv = obj.domains.solverNames;
-      obj.physics = obj.domains.getPhysicsSolver(solv);
-      obj.field = obj.physics.getField;
-
-      obj.linsolver = linearSolver(obj,physname);
     end
 
     function manageNextTimeStep(obj,flConv)
@@ -205,7 +162,7 @@ classdef EvolvingGrid < SolutionScheme
         obj.printVTK(fac,obj.tOld,pos);
 
         % write results to MAT-file
-        obj.printMAT(fac,pos);
+        obj.printMAT(fac,pos,obj.tOld);
 
         % update the print
         obj.printList(pos)=obj.tOld;
@@ -233,10 +190,9 @@ classdef EvolvingGrid < SolutionScheme
           pos = obj.output.timeID + obj.printCount;
           obj.printVTK(fac,outTime,pos);
           obj.printList(pos)=outTime;
-          print = true;
 
           % write results to MAT-file
-          obj.printMAT(fac,pos);
+          obj.printMAT(fac,pos,outTime);
 
           % move to next print time
           obj.output.timeID = obj.output.timeID + 1;
@@ -277,9 +233,12 @@ classdef EvolvingGrid < SolutionScheme
       end
     end
 
-    function printMAT(obj,fac,timeID)
+    function printMAT(obj,fac,timeID,outTime)
       if obj.output.writeSolution
-        obj.physics.writeSolution(fac,timeID);
+        domain = obj.physics.domain;
+        value = struct();
+        value.(domain.getOutName()) = domain.writeSolution(fac);
+        obj.results(timeID) = struct('time',outTime,'value',value);
       end
     end
 
@@ -287,7 +246,7 @@ classdef EvolvingGrid < SolutionScheme
       if ~isempty(obj.output)
         obj.output.savePvd(obj.printList);
 
-        obj.output.saveHistory;
+        obj.saveHistory();
       end
     end
 

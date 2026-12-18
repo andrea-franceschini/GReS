@@ -1,6 +1,6 @@
 #include <fstream>
 #include <sstream>
-#include <regex>
+#include <algorithm>
 #include "readGMSHmesh.hpp"
 
 int readGMSHmesh( std::string const & fileName,
@@ -64,21 +64,22 @@ int readGMSHmesh( std::string const & fileName,
     else if ( line == "$Elements" )
     {
       int nElements;
-      inFile >> nElements;
+      if ( !(inFile >> nElements) || nElements < 0 )
+        return 2;
       // empty string
       std::getline( inFile, line );
 
-      elems.resize( nElements );
+      elems.clear();
+      elems.reserve( nElements );
 
       int j, k, elemNodes;
-      int numUnusedElems = 0;
-      int ind = 0;
       for ( int i = 0; i < nElements; ++i )
       {
         std::getline( inFile, line );
         std::stringstream str( line );
         int elemIDread;
-        str >> j >> elemIDread;
+        if ( !(str >> j >> elemIDread) )
+          return 2;
         bool usedElem = true;
         switch ( elemIDread )
         {
@@ -124,9 +125,14 @@ int readGMSHmesh( std::string const & fileName,
             elemNodes = 5;
             break;
           }
+          case (8): // quadratic segment
+          {
+            elemNodes = 3;
+            break;
+          }
           case (10): // quadrilateral 9-node
           {
-            elemNodes = 27;  
+            elemNodes = 9;
             break;  
           }
           case (12): // hexahedron 27-node
@@ -137,21 +143,31 @@ int readGMSHmesh( std::string const & fileName,
           default:
           {
             usedElem = false;
-            numUnusedElems++;
             break;
           }
         }
         if ( usedElem )
         {
-          elems[ind].ID = elemIDread;
-          elems[ind].n = elemNodes;
-          str >> k >> elems[ind].tag >> k;
-          for ( j = 0; j < elemNodes; ++j)
+          Element elem{};
+          elem.ID = elemIDread;
+          elem.n = elemNodes;
+
+          int nTags;
+          if ( !(str >> nTags) || nTags < 0 )
+            return 2;
+          for ( j = 0; j < nTags; ++j )
           {
-            str >> k;
-            elems[ind].v[j] = k;
+            if ( !(str >> k) )
+              return 2;
+            if ( j == 0 )
+              elem.tag = k;
           }
-          ind++;
+          for ( j = 0; j < elemNodes; ++j )
+          {
+            if ( !(str >> elem.v[j]) )
+              return 2;
+          }
+          elems.push_back( elem );
         }
       }
     }

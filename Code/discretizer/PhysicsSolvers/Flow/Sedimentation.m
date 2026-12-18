@@ -74,13 +74,9 @@ classdef Sedimentation < PhysicsSolver
       end
       obj.bcs = input.Boundary.BC(:);
 
-      % Allocate system matrices
-      obj.fieldId = 1;
-      obj.domain.J{obj.fieldId,obj.fieldId} = [];
-      obj.domain.rhs{obj.fieldId} = [];
-
-      % Increase number of variables in the dof manager
-      obj.domain.dofm.registerVariable(obj.getField(),entityField.cell,1,1);
+      obj.domain.dofm.registerVariable(obj.getField(),entityField.cell,1, ...
+        'nEntities',ncells);
+      obj.fieldId = obj.domain.dofm.getVariableId(obj.getField());
 
       % set the variables for the states.
       state = getState(obj);
@@ -151,12 +147,13 @@ classdef Sedimentation < PhysicsSolver
       obj.computeHalfTrans();
       obj.computeCb();
 
-      % Assembling the system.
-      obj.domain.J{obj.fieldId,obj.fieldId} = computeMat(obj,dt);
-      obj.domain.rhs{obj.fieldId} = computeRhs(obj,dt);
+      [J,rhs] = applySedimentationBC(obj,computeMat(obj,dt),computeRhs(obj,dt));
+      model = obj.domain.model;
+      model.setJacobian(obj.domain,J,obj.fieldId);
+      model.setResidual(obj.domain,rhs,obj.fieldId);
     end
 
-    function applyBC(obj,bcId,t)
+    function [J,rhs] = applySedimentationBC(obj,J,rhs)
       for bcId = obj.bcs
         dofs = getBord(obj.mdof,bcId.surface);
         p = getState(obj,"pressure");
@@ -187,20 +184,16 @@ classdef Sedimentation < PhysicsSolver
             nDoF = obj.mdof.ndofs;
             bcDofsJ = nDoF*(dofs-1) + dofs;
 
-            obj.domain.J{obj.fieldId,obj.fieldId}(bcDofsJ) = ...
-              obj.domain.J{obj.fieldId,obj.fieldId}(bcDofsJ) + dirJ;
-
-            obj.domain.rhs{obj.fieldId}(dofs) = ...
-              obj.domain.rhs{obj.fieldId}(dofs) + q;
+            J(bcDofsJ) = J(bcDofsJ) + dirJ;
+            rhs(dofs) = rhs(dofs) + q;
 
           case {'neumann'}
             v = bcId.value.*ones(length(dofs),1);
-            obj.domain.rhs{obj.fieldId}(dofs) = ...
-              obj.domain.rhs{obj.fieldId}(dofs) - sum(vecN.*v,2);
+            rhs(dofs) = rhs(dofs) - sum(vecN.*v,2);
 
           otherwise
             gresLog().error("Error in %s: Boundary condition type '%s' is not " + ...
-              "available in applyBC()",class(obj),bcType)
+              "available in applyBC()",class(obj),bcId.type)
         end
       end
     end
@@ -227,6 +220,13 @@ classdef Sedimentation < PhysicsSolver
 
       % Update the grid
       state = updateGrid(obj.mdof,state,sedAdd,obj.domain.materials);
+      domain = obj.domain;
+      if domain.getNumbDoF(obj.fieldId) ~= obj.mdof.ndofs
+        domain.dofm = DoFManager(domain.grid);
+        domain.dofm.registerVariable(obj.getField(),entityField.cell,1, ...
+          'nEntities',obj.mdof.ndofs);
+        domain.model.setModel(domain);
+      end
 
       if any(state.e<0)
         gresLog().error("Negative void rate --- simulation fail.\n Check the simulation parameters!\n");
@@ -367,14 +367,13 @@ classdef Sedimentation < PhysicsSolver
       [cellData,pointData] = buildPrintStruct(obj,outPrint);
     end
 
-    function writeSolution(obj,fac,tID)
+    function values = writeSolution(obj,fac)
       outPrint = finalizeState(obj,fac);
-      obj.domain.outstate.results(tID).time = outPrint.time;
-      obj.domain.outstate.results(tID).pressure = outPrint.pres;
-      obj.domain.outstate.results(tID).porosity = outPrint.poro;
-      obj.domain.outstate.results(tID).stress = outPrint.stress;
-      obj.domain.outstate.results(tID).strain = outPrint.strain;
-      obj.domain.outstate.results(tID).compaction = outPrint.comp;
+      values.pressure = outPrint.pres;
+      values.porosity = outPrint.poro;
+      values.stress = outPrint.stress;
+      values.strain = outPrint.strain;
+      values.compaction = outPrint.comp;
     end
 
     function [cellStr,pointStr] = buildPrintStruct(obj,state)
@@ -412,6 +411,10 @@ classdef Sedimentation < PhysicsSolver
 
     function out = isLinear(obj)
       out = false;
+    end
+
+    function out = getField(~)
+      out = "pressure";
     end
   end
 
@@ -734,10 +737,6 @@ classdef Sedimentation < PhysicsSolver
         void(hasIm) = voidIt1(hasIm);
         void = real(void);
       end
-    end
-
-    function out = getField()
-      out = "pressure";
     end
 
     function out = isSymmetric()

@@ -16,12 +16,13 @@ simparams = SimulationParameters(params.SimulationParameters);
 
 
 grid = structuredMesh(8,2,16,[0 2],[0, 0.5],[0 4]);
+grid.processGeometry();
 
 mat = Materials(params.Materials);
 
 bc = Boundaries(grid,params.BoundaryConditions);
 % Create object handling construction of Jacobian and rhs of the model
-domain = Discretizer('boundaries',bc,...
+domain = Domain('boundaries',bc,...
                      'materials',mat,...
                      'grid',grid);
 
@@ -30,7 +31,7 @@ domain.addPhysicsSolvers(params.Solver);
 
 
 solver = NonLinearImplicit('simulationparameters',simparams,...
-                           'domains',domain);
+                           'model',Model(domain));
 solver.simulationLoop();
 
 % get tangential gap
