@@ -1,4 +1,4 @@
-classdef Poromechanics < PhysicsSolver
+classdef SolidMechanics < PhysicsSolver
 
   properties
     K               % the stiffness matrix free of boundary conditions
@@ -19,7 +19,7 @@ classdef Poromechanics < PhysicsSolver
 
   methods (Access = public)
 
-    function obj = Poromechanics(domain)
+    function obj = SolidMechanics(domain)
 
       % call physicsSolver constructor
       obj@PhysicsSolver(domain);
@@ -67,7 +67,7 @@ classdef Poromechanics < PhysicsSolver
 
 
     function assembleSystemMechanics(obj,dt)
-      % general sparse assembly loop over elements for Poromechanics
+      % general sparse assembly loop over elements for SolidMechanics
 
       % define local assembler
       %assembleKloc = @(elemId,counter) computeLocalStiff(obj,elemId,dt,counter);
@@ -294,7 +294,7 @@ classdef Poromechanics < PhysicsSolver
 
 
     function initState(obj)
-      % add poromechanics fields to state structure
+      % add solid mechanics fields to state structure
       nGP = FiniteElementType.getTotGPinGrid(obj.grid,obj.gaussOrder);
       cells = obj.grid.cells;
       state = getState(obj);
@@ -580,7 +580,7 @@ classdef Poromechanics < PhysicsSolver
 
       stateInterp = obj.domain.state.interpolate(fac);
 
-      [cellData,pointData] = Poromechanics.buildPrintStruct(stateInterp);
+      [cellData,pointData] = SolidMechanics.buildPrintStruct(stateInterp);
 
     end
 

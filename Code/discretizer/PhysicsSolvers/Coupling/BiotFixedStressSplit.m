@@ -1,5 +1,5 @@
-classdef BiotFixedStressSplit < BiotFullyCoupled
-    % Biot model subclass of Coupled Poromechanics with SinglePhaseFlow 
+classdef BiotFixedStressSplit < BiotPoromechanics
+    % Biot model subclass of Coupled poromechanics with SinglePhaseFlow
     % This solver is meant for application of the fixed stress split scheme
     % Reference: Castelletto et al. (2015). Accuracy and convergence
     % properties of the fixed‐stress iterative solution of two‐way coupled
@@ -13,13 +13,13 @@ classdef BiotFixedStressSplit < BiotFullyCoupled
     methods (Access = public)
       function obj = BiotFixedStressSplit(domain)
 
-        obj@BiotFullyCoupled(domain);
+        obj@BiotPoromechanics(domain);
 
       end
 
       function registerSolver(obj,varargin)
 
-        registerSolver@BiotFullyCoupled(obj,varargin{:});
+        registerSolver@BiotPoromechanics(obj,varargin{:});
 
         default = struct('BulkModulus',"3D");
         params = readInput(default,varargin{:});
@@ -107,7 +107,7 @@ classdef BiotFixedStressSplit < BiotFullyCoupled
         function advanceState(obj,varargin)
           if nargin == 1
             % advance state after fixed stress algorithm converged
-            advanceState@BiotFullyCoupled(obj)
+            advanceState@BiotPoromechanics(obj)
           else
             % advance individual physics when newton convergence is
             % achiedeved
@@ -122,7 +122,7 @@ classdef BiotFixedStressSplit < BiotFullyCoupled
     % methods (Static)
     % 
     %     function out = getField()
-    %       out = [Poromechanics.getField(), SinglePhaseFlow.getField()];
+    %       out = [SolidMechanics.getField(), SinglePhaseFlow.getField()];
     %     end
     % 
     %     function out = isSymmetric()

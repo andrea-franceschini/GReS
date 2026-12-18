@@ -55,7 +55,7 @@ end
 
 switch scheme
   case 'FC'
-    domain.addPhysicsSolver('BiotFullyCoupled',solverIn);
+    domain.addPhysicsSolver('BiotPoromechanics',solverIn);
   case 'FS'
     solverIn.BulkModulus = "1D";
     domain.addPhysicsSolver('BiotFixedStressSplit',solverIn);

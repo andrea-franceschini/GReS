@@ -242,7 +242,7 @@ classdef Poisson < PhysicsSolver
 
     function F = computeForcingTerm(obj)
       % classical
-      % general sparse assembly loop over elements for Poromechanics
+      % general sparse assembly loop over elements
       subCells = obj.domain.dofm.getFieldCells(obj.getField());
       cells = obj.grid.cells;
       coordinates = obj.grid.coordinates;

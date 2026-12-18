@@ -1,4 +1,4 @@
-classdef MultiphasePoromechanics < BiotFullyCoupled
+classdef MultiphasePoromechanics < BiotPoromechanics
   % Biot model subclass
   % Coupled poromechanics with two-phase flow
 
@@ -19,13 +19,13 @@ classdef MultiphasePoromechanics < BiotFullyCoupled
   methods (Access = public)
     function obj = MultiphasePoromechanics(domain)
 
-      obj@BiotFullyCoupled(domain);
+      obj@BiotPoromechanics(domain);
 
     end
 
     function registerSolver(obj,varargin)
 
-      registerSolver@BiotFullyCoupled(obj,'flowSolver',"TwoPhaseFlow",varargin{:});
+      registerSolver@BiotPoromechanics(obj,'flowSolver',"TwoPhaseFlow",varargin{:});
 
       % hellper
       dofm = obj.domain.dofm;
@@ -100,7 +100,7 @@ classdef MultiphasePoromechanics < BiotFullyCoupled
 
     function initialize(obj)
 
-      initialize@BiotFullyCoupled(obj);
+      initialize@BiotPoromechanics(obj);
       obj.gravityMatrix = [];
 
 
@@ -131,7 +131,7 @@ classdef MultiphasePoromechanics < BiotFullyCoupled
 
     function updateState(obj,dsol)
 
-      updateState@BiotFullyCoupled(obj,dsol);
+      updateState@BiotPoromechanics(obj,dsol);
   
     end
   end

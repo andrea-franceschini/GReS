@@ -38,8 +38,8 @@ bc.addBCEvent("bottomPressure",'time',0.0,'value',0.0);
 bc.addBCEvent("topPressure",'time',0.0,'value',10.0);
 %bc.addBCEvent("topPressure",'time',10.0,'value',10.0);
 
-% discretizer
-domain = Discretizer('Boundaries', bc, ...
+% domain
+domain = Domain('Boundaries', bc, ...
                      'Materials',  mat, ...
                      'Grid',       grid);
 
@@ -50,7 +50,7 @@ simparams = SimulationParameters(input);
 
 out = OutState('printTimes',0:1:100,'outputFile',"Output/resultsKV",'matFileName',"Output/results");
 
-solver = NonLinearImplicit('simulationparameters',simparams,'domains',domain, 'output', out);
+solver = NonLinearImplicit('simulationparameters',simparams,'model',Model(domain), 'output', out);
 gresLog().setVerbosity(2);
 solver.simulationLoop();
 
@@ -63,19 +63,19 @@ params = readInput('firstSteps.xml');
 grid = Grid.create(params.Domain.Geometry);
 mat = Materials(params.Domain.Materials);
 bc = Boundaries(grid, params.Domain.BoundaryConditions); % example for Boundary Conditions
-domain = Discretizer('Boundaries', bc, ...
+domain = Domain('Boundaries', bc, ...
                      'Materials',  mat, ...
                      'Grid',       grid);
 domain.addPhysicsSolvers(params.Domain.Solver)
 simparams = SimulationParameters(params.SimulationParameters);
 output = OutState(params.Output);
-solver = NonLinearImplicit('simulationparameters',simparams,'domains',domain, 'output', output);
+solver = NonLinearImplicit('simulationparameters',simparams,'model',Model(domain), 'output', output);
 solver.simulationLoop();
 
 %% using buildModel utility
 params = readInput('firstSteps.xml');
-domains = buildModel(params);
+[domains,interfaces] = buildModel(params);
 simparams = SimulationParameters(params.SimulationParameters);
 out = OutState(params.Output);
-solver = NonLinearImplicit('simulationparameters',simparams,'domains',domains, 'output', out);
+solver = NonLinearImplicit('simulationparameters',simparams,'model',Model(domains,interfaces), 'output', out);
 solver.simulationLoop();

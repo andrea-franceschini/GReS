@@ -30,8 +30,8 @@ if isa(obj.Prec, 'fixedStress')
    dom1 = obj.model.domains(1);
    if ismember("MultiphasePoromechanics", dom1.solverNames)
       biot = dom1.getPhysicsSolver("MultiphasePoromechanics");
-   elseif ismember("BiotFullyCoupled", dom1.solverNames)
-      biot = dom1.getPhysicsSolver("BiotFullyCoupled");
+   elseif ismember("BiotPoromechanics", dom1.solverNames)
+      biot = dom1.getPhysicsSolver("BiotPoromechanics");
    elseif ismember("GenericSolver", dom1.solverNames)
       biot = [];
    else

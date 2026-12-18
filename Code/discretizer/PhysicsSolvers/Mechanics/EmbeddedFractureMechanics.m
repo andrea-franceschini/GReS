@@ -29,7 +29,7 @@ classdef EmbeddedFractureMechanics < PhysicsSolver
     end
 
     function registerSolver(obj,varargin)
-      obj.mechSolver = Poromechanics(obj.domain);
+      obj.mechSolver = SolidMechanics(obj.domain);
       obj.mechSolver.registerSolver(varargin{:});
       default = struct('Fracture',struct.empty, ...
         'ActiveSet',missing, ...
@@ -249,7 +249,7 @@ classdef EmbeddedFractureMechanics < PhysicsSolver
               dofA = dofW(:,fA);
               BwA = Bw(:,:,:,fA);
               EA = E(:,:,:,fA);
-              KuwLoc = Poromechanics.computeKloc(B,D,BwA,dJw);
+              KuwLoc = SolidMechanics.computeKloc(B,D,BwA,dJw);
               asbKuw.localAssembly(uDof,dofA,KuwLoc);
               fTmp = pagemtimes(EA,'ctranspose',dsigma,'none');
               fTmp = fTmp.*reshape(dJw,1,1,[]);
@@ -274,7 +274,7 @@ classdef EmbeddedFractureMechanics < PhysicsSolver
                 rSigma - rT - rBC;
               IminusJ = eye(3) - Jproj;
               KwuLoc = ...
-                Poromechanics.computeKloc(EA,D,B,dJw);
+                SolidMechanics.computeKloc(EA,D,B,dJw);
               asbKwu.localAssembly( ...
                 dofA,uDof,IminusJ*KwuLoc);
 

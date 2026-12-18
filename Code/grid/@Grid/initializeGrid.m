@@ -53,7 +53,7 @@ if grid.nNodes > 0    % grid already populated
   end
 
   if grid.nDim == 0 && nc > 0
-    if all(grid.cells.VTKType == VTKType.Line)
+    if all(ismember(grid.cells.VTKType,VTKType.types1D))
       grid.nDim = 1;
     else
       grid.nDim = 2 + any(ismember(grid.cells.VTKType,VTKType.types3D));

@@ -1,6 +1,6 @@
-classdef BiotFullyCoupled < PhysicsSolver
+classdef BiotPoromechanics < PhysicsSolver
   % Biot model subclass
-  % Coupled Poromechanics with SinglePhaseFlow
+  % Coupled poromechanics with SinglePhaseFlow
 
   properties
     Q             % the biot coupling matrix
@@ -25,7 +25,7 @@ classdef BiotFullyCoupled < PhysicsSolver
   end
 
   methods (Access = public)
-    function obj = BiotFullyCoupled(domain)
+    function obj = BiotPoromechanics(domain)
 
       obj@PhysicsSolver(domain);
 
@@ -35,7 +35,7 @@ classdef BiotFullyCoupled < PhysicsSolver
 
       dofm = obj.domain.dofm;
 
-      default = struct('mechanicsSolver',"Poromechanics",...
+      default = struct('mechanicsSolver',"SolidMechanics",...
                        'flowSolver',"SinglePhaseFlowFVTPFA", ...
                        'Mechanics',missing,'Flow',missing);
 

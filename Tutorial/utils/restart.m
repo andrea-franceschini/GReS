@@ -15,14 +15,14 @@ bound.addBC('name',"pressureBC",'type',"dirichlet",'field',"cell",...
         'variable',"pressure");
 bound.addBCEvent("pressureBC",'time',0.0,'value',100.0);
 
-domain = Discretizer('Boundaries',bound,'Materials',mat,'Grid',grid);
+domain = Domain('Boundaries',bound,'Materials',mat,'Grid',grid);
 domain.addPhysicsSolver("SinglePhaseFlowFVTPFA",'targetRegions',1);
 
 fileRestart = 'outputs/restart';
 printUtils = OutState('restart',struct('dt',2,'filename',fileRestart));
 
 solver = NonLinearImplicit('simulationparameters',simParam, ...
-  'domains',domain,'output',printUtils);
+  'model',Model(domain),'output',printUtils);
 solver.simulationLoop();
 
 clearvars -except fileRestart;

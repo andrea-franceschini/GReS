@@ -113,7 +113,7 @@ domain = Domain('Boundaries', bc, ...
                      'Materials',  mat, ...
                      'Grid',       grid);
 
-domain.addPhysicsSolver("BiotFullyCoupled",'flowSolver',"SinglePhaseFlowFEM");
+domain.addPhysicsSolver("BiotPoromechanics",'flowSolver',"SinglePhaseFlowFEM");
 
 
 solver = NonLinearImplicit('simulationparameters',simParam,'model',Model(domain), 'output', out);

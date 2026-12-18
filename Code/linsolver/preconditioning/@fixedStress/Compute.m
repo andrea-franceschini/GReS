@@ -51,7 +51,7 @@ function A = Compute(obj, A, symMat, varargin)
       if blk.solverType == "GenericSolver"
          solver = solvObj;
       else
-         found = linearSolver.findSolvers(solvObj, "BiotFullyCoupled");
+         found = linearSolver.findSolvers(solvObj, "BiotPoromechanics");
          if isempty(found)
             continue;
          end

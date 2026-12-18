@@ -213,7 +213,7 @@ classdef FluxContinuity < Constraint
     function flow = getFlowSolver(domain)
       for name = domain.solverNames
         solver = domain.getPhysicsSolver(name);
-        if isa(solver,'BiotFullyCoupled')
+        if isa(solver,'BiotPoromechanics')
           solver = solver.getFlowSolver();
         end
         % TwoPhaseFlow assembles separate wetting and nonwetting mass balances.

@@ -14,13 +14,25 @@ classdef testMesh < matlab.unittest.TestCase
 
     function testReadQuadratic2DMesh(testCase)
       grid = Grid();
-      grid.importMesh(fullfile(fileparts(mfilename('fullpath')),'quad9.msh'));
+      file = fullfile(fileparts(mfilename('fullpath')),'quad9.msh');
+      [~, elems, ~] = mxImportGMSHmesh(file);
+      % The point record is omitted and the quad keeps its nine nodes.
+      testCase.verifyEqual(double(elems(:,1)),[8;8;8;8;10]);
+      testCase.verifyEqual(double(elems(:,3)),[3;3;3;3;9]);
+      grid.importMesh(file);
       grid.processGeometry();
       testCase.verifyEqual([grid.nDim grid.nCoord],[2 3]);
       testCase.verifyEqual(grid.cells.num,1);
       testCase.verifyEqual(grid.getCellNodes(1),1:9);
       testCase.verifyEqual(grid.cells.volume,1,'AbsTol',1e-12);
       testCase.verifyEqual(grid.surfaces.tag,(1:4).');
+      testCase.verifyEqual(grid.surfaces.VTKType,repmat(double(VTKType.QuadraticEdge),4,1));
+      testCase.verifyEqual(grid.getSurfNodes(1:4),[1 2 5;2 3 6;3 4 7;4 1 8]);
+      patch = grid.getSurfaceGrid([1 2]);
+      patch.processGeometry();
+      testCase.verifyEqual(patch.cells.volume,[1;1],'AbsTol',1e-12);
+      [~, influence] = grid.getNodeInfluence(entityField.surface,2);
+      testCase.verifyEqual(influence,[1;1;4]/6,'AbsTol',1e-12);
     end
 
     function testPlanarGridAndBoundaryExtraction(testCase)

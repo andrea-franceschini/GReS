@@ -22,7 +22,7 @@
     <Materials fileName = "Input/materials.xml" />
     <BoundaryConditions fileName = "Input/constantSlidingTopBCs.xml" />
     <Solver>
-      <Poromechanics />
+      <SolidMechanics />
     </Solver>
   </Domain>
 
@@ -33,7 +33,7 @@
     <Materials fileName = "Input/materials.xml" />
     <BoundaryConditions fileName = "Input/constantSlidingBottomBCs.xml" />
     <Solver>
-      <Poromechanics />
+      <SolidMechanics />
     </Solver>
   </Domain>
 

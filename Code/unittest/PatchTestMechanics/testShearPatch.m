@@ -104,7 +104,7 @@ classdef testShearPatch < matlab.unittest.TestCase
       domain = Domain('boundaries',bc,...
                            'materials',mat,...
                            'grid',grid);
-      domain.addPhysicsSolver('Poromechanics');
+      domain.addPhysicsSolver('SolidMechanics');
       solver = NonLinearImplicit('simulationparameters',simparams,'model',Model(domain));
       solver.simulationLoop();
       gresLog().setVerbosity(-1);

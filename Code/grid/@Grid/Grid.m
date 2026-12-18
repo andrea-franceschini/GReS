@@ -313,6 +313,18 @@ classdef Grid < handle
 
     end
 
+    function nodes = getSegmentEndpoints(obj,ids)
+      conn = obj.cells.connectivity;
+      if isa(conn,'ArrayOfArrays')
+        [data,ptr] = conn.getData();
+        start = ptr(ids(:));
+        nodes = [data(start),data(start+1)];
+      else
+        nodes = conn(ids,1:2);
+      end
+    end
+
+
     function nodes = getSurfNodes(obj,id)
       % return a matrix of size nCells x nNode
       % expect that the input id refer to surfaces of the same type
@@ -433,7 +445,7 @@ classdef Grid < handle
       for i = 1:length(vtkTypes)
         vtkId = vtkTypes(i);
 
-        if vtkId ~= VTKType.Line
+        if ~ismember(vtkId,VTKType.types1D)
           elem = FiniteElementType.create(vtkId,obj);
         end
         elIds = find(mesh.VTKType == vtkId);
@@ -458,8 +470,18 @@ classdef Grid < handle
         for j = 1:length(elIds)
           % nodes = topol(j,:);
           % coord = coords(nodes,:);
-          if vtkId == VTKType.Line
-            infEl = repmat(mesh.area(elIds(j))/2,2,1);
+          if ismember(vtkId,VTKType.types1D)
+            if srcEnt == entityField.cell
+              lengthEl = mesh.volume(elIds(j));
+            else
+              lengthEl = mesh.area(elIds(j));
+            end
+            if vtkId == VTKType.QuadraticEdge
+              % Integrated quadratic basis on a straight segment.
+              infEl = lengthEl*[1;1;4]/6;
+            else
+              infEl = repmat(lengthEl/2,2,1);
+            end
           elseif srcEnt == entityField.surface
             infEl = elem.getNodeInfluence(coords(topol(j,1:elem.nNode),:));
           else

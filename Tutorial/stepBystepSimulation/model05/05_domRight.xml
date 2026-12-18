@@ -16,10 +16,9 @@
 
 
   <Solver>
-    <BiotFullyCoupled>
-      <Poromechanics/>
-      <SinglePhaseFlowFVTPFA targetRegions="1"/>
-    </BiotFullyCoupled>
+    <BiotPoromechanics>
+      <Flow targetRegions="1"/>
+    </BiotPoromechanics>
   </Solver>
 
 </Problem>

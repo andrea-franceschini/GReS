@@ -1,4 +1,4 @@
-classdef PreStressMechanics < Poromechanics
+classdef PreStressMechanics < SolidMechanics
 
   % This model allow computing initial stress distribution to balance
   % gravitational forces and other possible external sources
@@ -21,14 +21,14 @@ classdef PreStressMechanics < Poromechanics
     function obj = PreStressMechanics(domain)
 
       % call physicsSolver constructor
-      obj@Poromechanics(domain);
+      obj@SolidMechanics(domain);
 
     end
 
 
     function registerSolver(obj,varargin)
 
-      registerSolver@Poromechanics(obj,varargin{:});
+      registerSolver@SolidMechanics(obj,varargin{:});
       obj.fieldId = obj.domain.dofm.getVariableId(obj.getField());
 
       setGravity(obj,varargin{:})
@@ -39,7 +39,7 @@ classdef PreStressMechanics < Poromechanics
 
     function assembleSystem(obj,dt)
       % compute the displacements matrices and rhs in the domain
-      assembleSystem@Poromechanics(obj,dt);
+      assembleSystem@SolidMechanics(obj,dt);
 
       if ~isempty(obj.specWeight)
         % gravitational forces
