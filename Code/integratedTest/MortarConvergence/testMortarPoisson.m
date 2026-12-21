@@ -14,6 +14,11 @@ function testLinearElement(~)
 end
 
 
+function testLinearRBF(~)
+  checkRates(1,"RBFquadrature");
+end
+
+
 function testQuadraticSegment(~)
   checkRates(2,"SegmentBasedQuadrature");
 end
@@ -21,6 +26,11 @@ end
 
 function testQuadraticElement(~)
   checkRates(2,"ElementBasedQuadrature");
+end
+
+
+function testQuadraticRBF(~)
+  checkRates(2,"RBFquadrature");
 end
 
 
@@ -34,7 +44,7 @@ function checkRates(degree,quadrature)
   expected = [degree+1,degree];
   assert(all(rates > expected-0.2 & rates < expected+0.5), ...
     'Unexpected Q%d convergence for %s: L2 = %.3f, H1 = %.3f.', ...
-    degree,quadrature,rates);
+    degree,quadrature,rates(1),rates(2));
 end
 
 
@@ -51,7 +61,8 @@ function errors = solveMortarPoisson(degree,quadrature,refinement)
   master = makeDomain(right,2,u,f,ux,uy,uz);
   interface = Interface([slave;master],'slaveSurface',6,'masterSurface',5);
   order = 6;
-  if quadrature == "ElementBasedQuadrature"
+  % Slave-facet rules integrate across master-cell boundaries.
+  if quadrature == "ElementBasedQuadrature" || quadrature == "RBFquadrature"
     order = 10;
   end
   interface.addConstraint("MortarContinuity",'variable',"u", ...
