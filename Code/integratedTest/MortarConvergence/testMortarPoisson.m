@@ -34,21 +34,29 @@ function testQuadraticRBF(~)
 end
 
 
-function checkRates(degree,quadrature)
-  errors = zeros(2,2);
-  for level = 1:2
-    errors(level,:) = solveMortarPoisson(degree,quadrature,2^(level-1));
-  end
-  rates = log2(errors(1,:)./errors(2,:));
-  fprintf('Q%d %s: L2 rate %.3f, H1 rate %.3f\n',degree,quadrature,rates);
-  expected = [degree+1,degree];
-  assert(all(rates > expected-0.2 & rates < expected+0.5), ...
-    'Unexpected Q%d convergence for %s: L2 = %.3f, H1 = %.3f.', ...
-    degree,quadrature,rates(1),rates(2));
+function testQuadraticDual(~)
+  checkRates(2,"SegmentBasedQuadrature","dual");
 end
 
 
-function errors = solveMortarPoisson(degree,quadrature,refinement)
+function checkRates(degree,quadrature,multiplier)
+  if nargin < 3
+    multiplier = "standard";
+  end
+  errors = zeros(2,2);
+  for level = 1:2
+    errors(level,:) = solveMortarPoisson(degree,quadrature,2^(level-1),multiplier);
+  end
+  rates = log2(errors(1,:)./errors(2,:));
+  fprintf('Q%d %s (%s): L2 rate %.3f, H1 rate %.3f\n',degree,quadrature,multiplier,rates);
+  expected = [degree+1,degree];
+  assert(all(rates > expected-0.2 & rates < expected+0.5), ...
+    'Unexpected Q%d convergence for %s (%s): L2 = %.3f, H1 = %.3f.', ...
+    degree,quadrature,multiplier,rates(1),rates(2));
+end
+
+
+function errors = solveMortarPoisson(degree,quadrature,refinement,multiplier)
   u = @(x,y,z) cos(pi*y).*cos(pi*z).*(2*x-x.^2+sin(pi*x));
   ux = @(x,y,z) cos(pi*y).*cos(pi*z).*(2-2*x+pi*cos(pi*x));
   uy = @(x,y,z) -pi*sin(pi*y).*cos(pi*z).*(2*x-x.^2+sin(pi*x));
@@ -66,12 +74,23 @@ function errors = solveMortarPoisson(degree,quadrature,refinement)
     order = 10;
   end
   interface.addConstraint("MortarContinuity",'variable',"u", ...
-    'multiplierType',"standard",'quadrature',struct('type',quadrature,'gaussOrder',order));
+    'multiplierType',multiplier,'quadrature',struct('type',quadrature,'gaussOrder',order));
 
   params = SimulationParameters(struct('Start',0,'End',1,'DtInit',1,'DtMin',1,'DtMax',1));
   model = Model([slave;master],interface);
   solver = NonLinearImplicit('simulationparameters',params,'model',model);
   solver.simulationLoop();
+
+  if multiplier == "dual"
+    constraint = interface.getConstraint("MortarContinuity");
+    slaveTrace = interface.grid.traceGrids(MortarSide.slave);
+    [matched,slaveNodes] = ismember(interface.grid.coordinates,slaveTrace.coordinates,'rows');
+    assert(all(matched));
+    D = constraint.Dmat(:,slaveNodes);
+    assert(all(diag(D) < 0));
+    assert(norm(D-diag(diag(D)),'fro') < 1e-10*norm(D,'fro'));
+    assert(norm(sum(D,2)+sum(constraint.Mmat,2)) < 1e-10*norm(D,'fro'));
+  end
 
   [l2s,h1s] = slave.getPhysicsSolver("Poisson").computeError();
   [l2m,h1m] = master.getPhysicsSolver("Poisson").computeError();

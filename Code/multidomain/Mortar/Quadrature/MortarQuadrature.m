@@ -17,6 +17,7 @@ classdef (Abstract) MortarQuadrature < handle
   properties (Access = private)
     % store in memory transform operators for dual basis construction
     dualTransforms
+    dualTriplets
   end
 
   methods (Abstract)
@@ -35,6 +36,7 @@ classdef (Abstract) MortarQuadrature < handle
 
 
       obj.multiplierType = validatestring(multType,{'P0','standard','dual'});
+      obj.validateMultiplierSupport(grid,obj.multiplierType);
 
       obj.grid = grid;
 
@@ -67,6 +69,7 @@ classdef (Abstract) MortarQuadrature < handle
       active = ~cellfun(@isempty,w);
       obj.grid.removeNeighbors(~active);
       obj.dualTransforms = cell(obj.grid.cells.num,1);
+      obj.dualTriplets = [];
       obj.gpCoords = coords(active,:);
       obj.weights = w(active);
       obj.areaSlave = accumarray(obj.grid.neighbors(:,2),cellfun(@sum,obj.weights), ...
@@ -121,30 +124,31 @@ classdef (Abstract) MortarQuadrature < handle
         return
       end
 
-      % standard case
-      Nmult = elem.computeBasisF(xi);
-
       if strcmp(multType,'dual')
+        obj.validateMultiplierSupport(obj.grid,multType);
+        if isempty(obj.dualTriplets)
+          cells = obj.grid.neighbors(:,1);
+          obj.dualTriplets = accumarray(cells,obj.getActiveTriplets(), ...
+            [obj.grid.cells.num,1],@(ids) {ids});
+        end
 
-
-      error('Temporarily unavailable')
-
-
-        % store dual mapping
+        % recycle presviously computed dual transform
         if isempty(obj.dualTransforms{elId})
-          % Biorthogonality is defined over the whole interface facet.
-          % Use a rule that integrates products of the facet basis functions.
-          rule = FiniteElementType.create(elem.vtkType,obj.grid, ...
-            'gaussOrder',max([2,2*elem.minGaussOrder-1,obj.gaussOrder]));
-          N = rule.getBasisFinGPoints();
-          [~,w] = rule.getDerBasisFAndDet(elId);
-          w = sign(sum(w))*w(:);
+          % Use the same facet-wide rule as the coupling assembly, including
+          % all master neighbors of this interface cell.
+          ids = obj.dualTriplets{elId};
+          N = elem.computeBasisF(vertcat(obj.gpCoords{ids,1}));
+          w = vertcat(obj.weights{ids});
           M = N'*(N.*w);
+          assert(rcond(M) > eps,'MortarQuadrature:SingularDualMass', ...
+            'Quadrature points do not span the dual basis on interface cell %d.',elId);
           D = diag(N'*w);
           obj.dualTransforms{elId} = M\D;
         end
 
-        Nmult = Nmult*obj.dualTransforms{elId};
+        Nmult = elem.computeBasisF(xi)*obj.dualTransforms{elId};
+      else
+        Nmult = elem.computeBasisF(xi);
       end
     end
   end
@@ -215,6 +219,13 @@ classdef (Abstract) MortarQuadrature < handle
   end
 
   methods (Static)
+    function validateMultiplierSupport(grid,multType)
+      if strcmp(multType,'dual') && ~grid.isConforming(MortarSide.slave)
+        error('MortarQuadrature:NonconformingDualSlave', ...
+          'Dual multipliers require the slave trace to conform to the interface grid.');
+      end
+    end
+
     function mat = integrate(func,varargin)
       dJw = varargin{end};
       mat = func(varargin{1:end-1});

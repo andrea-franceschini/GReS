@@ -36,6 +36,7 @@ classdef Interface < handle
     function setMortarQuadrature(obj,multType,varargin)
 
       if ~isempty(obj.quadrature)
+        MortarQuadrature.validateMultiplierSupport(obj.grid,multType);
         return
       end
 
