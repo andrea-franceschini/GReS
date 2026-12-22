@@ -26,11 +26,7 @@ function varargout = printStats(obj, varargin)
 
    [savePath, args] = extractSaveOption(varargin);
 
-   if ~isempty(obj.SAM)
-      samTime = sum(obj.SAM.CompLin);
-   else
-      samTime = 0;
-   end
+   samTime = sum(obj.stats.samCompLin);
 
    % Determine verbosity level (default = 2: 'default' / 'standard')
    verbosity = parseVerbosity(args{:});
@@ -94,7 +90,7 @@ function varargout = printStats(obj, varargin)
       fprintf('Average Preconditioner computation time = %e\n', obj.stats.aTimeComp / max(1, obj.stats.nComp));
       fprintf('Preconditioner computed %d times\n', numel(obj.stats.whenComputed));
       if ~strcmpi(obj.useSAM, 'none')
-         nnzSAMcomp = nnz(obj.SAM.CompLin);
+         nnzSAMcomp = nnz(obj.stats.samCompLin);
          fprintf('Average SAM computation time = %e\n', samTime / max(1, nnzSAMcomp));
          fprintf('SAM computed %d times\n', nnzSAMcomp);
       end
@@ -160,14 +156,6 @@ end
 
 % Build complete diagnostic statistics struct including SAM and metadata
 function stats = buildStatsStruct(obj, samTime)
-   n = numel(obj.stats.precCompLin);
-   samCompLin = zeros(1, n);
-   if ~strcmpi(obj.useSAM, 'none') && ~isempty(obj.SAM) && ~isempty(obj.SAM.CompLin)
-      rawSam = reshape(obj.SAM.CompLin, 1, []);
-      m = min(numel(rawSam), n);
-      samCompLin(1:m) = rawSam(1:m);
-   end
-
    stats = obj.stats;
    stats.nSolve       = obj.nSolve;
    stats.nComp        = numel(obj.stats.whenComputed);
@@ -177,12 +165,12 @@ function stats = buildStatsStruct(obj, samTime)
    stats.systemSize   = obj.systemSize;
    stats.solverType   = obj.SolverType;
 
-   stats.samCompLin   = samCompLin;
    stats.samTime      = samTime;
-   stats.nSAM         = nnz(samCompLin);
-   if ~strcmpi(obj.useSAM, 'none') && isa(obj.SAM, 'SAM')
-      stats.samTMexHist   = obj.SAM.tMexHist;
-      stats.samTTotalHist = obj.SAM.tTotalHist;
+   stats.nSAM         = nnz(obj.stats.samCompLin);
+   if ~strcmpi(obj.useSAM, 'none')
+      sam = obj.Prec.getSAM();
+      stats.samTMexHist   = sam.tMexHist;
+      stats.samTTotalHist = sam.tTotalHist;
    else
       stats.samTMexHist   = [];
       stats.samTTotalHist = [];
@@ -195,7 +183,6 @@ function stats = buildStatsStruct(obj, samTime)
       stats.precName = '';
    end
    stats.useSAM       = char(obj.useSAM);
-   stats.hasInnerSAM  = obj.hasInnerSAM;
    stats.ruizActive   = ~isempty(obj.Ruiz) && obj.Ruiz.scalingFlag;
 end
 
@@ -269,7 +256,7 @@ function activeCols = getTableColumns(obj, verbosity)
       struct('name', 'DeltaT', 'width', 8, 'minVerb', 3, 'isAvail', @() hasDeltaT, ...
              'getValue', @(o, i) formatNum('%.2e', o.stats.Delta_T, i, 8)), ...
       struct('name', 'SAMTime', 'width', 8, 'minVerb', 4, 'isAvail', @() ~strcmpi(obj.useSAM, 'none'), ...
-             'getValue', @(o, i) formatNum('%.2e', o.SAM.CompLin, i, 8)), ...
+             'getValue', @(o, i) formatNum('%.2e', o.stats.samCompLin, i, 8)), ...
       struct('name', 'Symm', 'width', 7, 'minVerb', 4, 'isAvail', @() true, ...
              'getValue', @(o, i) formatNum('%.1e', o.stats.symFlagLin, i, 7)) ...
    ];
@@ -303,8 +290,8 @@ function str = formatPrecTime(obj, idx)
    if idx <= numel(obj.stats.precCompLin)
       val = obj.stats.precCompLin(idx);
    end
-   if ~strcmpi(obj.useSAM,'none') && idx <= numel(obj.SAM.CompLin)
-      val = val + obj.SAM.CompLin(idx);
+   if idx <= numel(obj.stats.samCompLin)
+      val = val + obj.stats.samCompLin(idx);
    end
    str = sprintf('%.2e', val);
    if length(str) < 8
@@ -328,14 +315,11 @@ function printPrecTimingTable(obj)
    printTreeNode(tree, 0);
 
    if ~strcmpi(obj.useSAM, 'none')
-      if obj.hasInnerSAM
-         samLabel = sprintf('SAM (Schur, %s)', char(obj.useSAM));
-      else
-         samLabel = sprintf('SAM (Full, %s)', char(obj.useSAM));
-      end
-      samCount = numel(obj.SAM.tMexHist);
-      samSelf = preconditioner.meanOrZero(obj.SAM.tMexHist);
-      samTotal = preconditioner.meanOrZero(obj.SAM.tTotalHist);
+      sam = obj.Prec.getSAM();
+      samLabel = sprintf('SAM (%s)', char(obj.useSAM));
+      samCount = numel(sam.tMexHist);
+      samSelf = preconditioner.meanOrZero(sam.tMexHist);
+      samTotal = preconditioner.meanOrZero(sam.tTotalHist);
       fprintf(sepLine);
       fprintf('| %-30s | %5d | %10.4e | %10.4e |\n', ...
          samLabel, samCount, samSelf, samTotal);

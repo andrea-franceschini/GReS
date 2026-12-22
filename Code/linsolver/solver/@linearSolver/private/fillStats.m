@@ -8,7 +8,7 @@ function fillStats(obj,Tend,time,symValue,T_setup,T_setup_eff,setupTSAM,tolReq,t
    obj.stats.maxIter = max(obj.stats.maxIter,obj.params.iter);
    obj.stats.precCompLin(solves) = T_setup;
    obj.stats.precEffLin(solves) = T_setup_eff;
-   obj.SAM.CompLin(solves) = setupTSAM;
+   obj.stats.samCompLin(solves) = setupTSAM;
    obj.stats.iterLin(solves) = obj.params.iter;
    obj.stats.timeLin(solves) = time;
    obj.stats.solveTLin(solves) = Tend;

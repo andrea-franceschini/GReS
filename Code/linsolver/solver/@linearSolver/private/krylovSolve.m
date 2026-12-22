@@ -1,11 +1,7 @@
 function [x,flag,iter] = krylovSolve(obj,Amat,b)
 % KRYLOVSOLVE Dispatches iterative solve to GMRES or SQMR
 
-   if obj.hasInnerSAM || isempty(obj.SAM.N)
-      applyL = obj.Prec.Apply_L;
-   else
-      applyL = obj.SAM.Apply_L;
-   end
+   applyL = obj.Prec.Apply_L;
    applyR = obj.Prec.Apply_R;
 
    switch obj.SolverType

@@ -89,9 +89,14 @@ function [x,flag] = SolveLin(obj,A,b,time,nonlinIter,isRetry)
    % Check if the system has changed size and adapt x0 to be of size(b)
    obj.x0 = obj.Prec.checkGrowth(obj,b);
    
+   sam = [];
+   if ~strcmpi(obj.useSAM, 'none')
+      sam = obj.Prec.getSAM();
+   end
+
    % Contact has had the active set change significantly.
    % Directly recompute the preconditioner
-   checkContact(obj);
+   checkContact(obj, sam);
 
    % On a nonlinear solver backstep, the previous preconditioner comes from a
    % diverged state, so recompute it fresh rather than reusing or updating SAM
@@ -107,15 +112,11 @@ function [x,flag] = SolveLin(obj,A,b,time,nonlinIter,isRetry)
    % the residual
    if globalsymm == true && obj.Prec.PrecSym == false
       obj.requestPrecComp = true;
-   elseif globalsymm == true && ~strcmpi(obj.useSAM, 'none')
-      if ~isempty(obj.SAM.N) || ~obj.SAM.PrecSym
-         if obj.hasInnerSAM
-            obj.Prec.clearSAM();
-         else
-            obj.SAM.clearForSymmetric();
-         end
+   elseif globalsymm == true && ~isempty(sam)
+      if ~isempty(sam.N) || ~sam.PrecSym
+         obj.Prec.clearSAM();
       end
-      obj.SAM.requestComp = false;
+      sam.requestComp = false;
    end
 
    % If the matrix is nonSymmetric then use always GMRES
@@ -142,18 +143,13 @@ function [x,flag] = SolveLin(obj,A,b,time,nonlinIter,isRetry)
       obj.stats.whenComputed(length(obj.stats.whenComputed) + 1) = time;
       obj.params.nSolveSinceLastPrecComp = 0;
       gresLog().log(3,'Finished computing the preconditioner\n');
-
-      % Reset outer SAM (inner SAM is reset inside preconditioner Compute)
-      if ~obj.hasInnerSAM
-         obj.SAM.reset();
-      end
    else
 
       % Scale the matrix using the precomputed diagonal scaling
       A = obj.Ruiz.scaleCellMat(A);
 
       % Refresh outer blocks unless inner computeSAM will perform the full pass
-      if ~(obj.hasInnerSAM && obj.SAM.requestComp)
+      if isempty(sam) || ~sam.requestComp
          obj.Prec.updateStateBlocks(A);
       end
 
@@ -176,8 +172,10 @@ function [x,flag] = SolveLin(obj,A,b,time,nonlinIter,isRetry)
    % Get symmetry
    symValue = norm(Amat-Amat','f')/norm(Amat,'f');
 
-   % Store reference matrix A0 when recomputing and compute/update SAM if needed
-   checkComputeSAM(obj, A, Amat, symMat, globalsymm);
+   % Compute or reuse inner SAM when enabled
+   if ~isempty(sam) && ~obj.requestPrecComp
+      obj.Prec.computeSAM(A, symMat);
+   end
    
    % Adjust the preconditioner to be of the correct size in the case of
    % growing mesh simulation
@@ -202,7 +200,11 @@ function [x,flag] = SolveLin(obj,A,b,time,nonlinIter,isRetry)
    Tend = toc(startT);
 
    % Save statistics for profiling or info in general
-   fillStats(obj,Tend,time,symValue,T_setup,T_setup_eff,obj.SAM.tSetup,obj.toleranceStrategy.unscaledTol,...
+   setupTSAM = 0;
+   if ~isempty(sam)
+      setupTSAM = sam.tSetup;
+   end
+   fillStats(obj,Tend,time,symValue,T_setup,T_setup_eff,setupTSAM,obj.toleranceStrategy.unscaledTol,...
              obj.toleranceStrategy.Tol,nonlinIter,obj.params.lastRelres);
 
    % Restore configured solver type before retry, fallback, or recycling
@@ -240,28 +242,8 @@ function [x,flag] = SolveLin(obj,A,b,time,nonlinIter,isRetry)
 
    % Check if preconditioner or SAM need recomputation and record tolerance stats
    obj.recycleStrategy.recomputePrec(obj, Tend);
-   obj.recycleStrategy.recomputeSAM(obj, obj.SAM, Tend);
+   obj.recycleStrategy.recomputeSAM(obj, sam, Tend);
    obj.toleranceStrategy.recordStats(obj);
-end
-
-
-
-
-
-
-
-% Function to check if SAM needs to be computed
-function checkComputeSAM(obj, A, Amat, symMat, globalsymm)
-   if obj.hasInnerSAM
-      if ~obj.requestPrecComp
-         obj.Prec.computeSAM(A, symMat);
-      end
-   else
-      if obj.requestPrecComp
-         obj.SAM.setA0(Amat, globalsymm);
-      end
-      obj.SAM.Compute(Amat, globalsymm, @(x) obj.Prec.Apply_L(x));
-   end
 end
 
 function bCell = normalizeRhsToCell(A, b)

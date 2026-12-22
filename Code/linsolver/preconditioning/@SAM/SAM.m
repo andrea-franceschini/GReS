@@ -56,7 +56,6 @@ classdef SAM < preconditioner
 
    end
    properties (Access = public)
-      CompLin = []
       requestComp = false % starts at false and modified inside precRecycle
       
    end

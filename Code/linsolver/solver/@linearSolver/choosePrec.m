@@ -28,7 +28,6 @@ function [Prec,ChronosFlag,scalingFlag] = choosePrec(obj,debugflag,model,simpara
       if ~multiPhysFlag && ~multiDomFlag && any(strcmpi(uPhys, growing.SupportedVariables))
          Prec = growing(debugflag,model,simparams,uPhys);
          ChronosFlag = true;
-         obj.useSAM = 'none';
          return;
       else
          gresLog().warning(3,'Multiphysics growth and Multidomain growth not yet supported');

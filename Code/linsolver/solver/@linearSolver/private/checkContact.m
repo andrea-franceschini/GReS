@@ -1,12 +1,12 @@
-function checkContact(obj)
+function checkContact(obj, sam)
    if any([obj.systemInfo.blocks.solverType] == "SolidMechanicsContact")
       if obj.solutionScheme.iterConfig ~= obj.iterConfigOld
          % If the SAM is being used then it is better to just compute it
          % wrt computing the whole preconditioner
-         if strcmpi(obj.useSAM, 'none')
+         if isempty(sam)
             obj.requestPrecComp = true;
          else
-            obj.SAM.requestComp = true;
+            sam.requestComp = true;
          end
          obj.iterConfigOld = obj.solutionScheme.iterConfig;
       end

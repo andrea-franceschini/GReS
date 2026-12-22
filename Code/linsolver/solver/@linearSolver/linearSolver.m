@@ -45,8 +45,7 @@ classdef linearSolver < handle
    % cumTSolveAfterPrec - numeric: cumulative solve time measured after preconditioner build.
    % systemSize      - integer: size of the linear system.
    % stats           - struct: historical solve statistics and cumulative diagnostics.
-   % useSAM          - boolean: whether SAM monitoring/analysis is enabled.
-   % SAM             - object: SAM instance.
+   % useSAM          - char: inner SAM mode ('none', 'left', or 'right').
    % params          - struct: runtime parameters for the solver (tolerances, maxit, restart, etc.)
 
    properties (SetAccess = ?precRecycle, GetAccess = public)
@@ -86,9 +85,8 @@ classdef linearSolver < handle
       cumTSolveAfterPrec = 0
       systemSize = 0
 
-      % SAM object
+      % SAM mode ('none', 'left', or 'right')
       useSAM = 'none'
-      SAM = []
 
       % Params struct
       params
@@ -110,6 +108,7 @@ classdef linearSolver < handle
                      'solveTLin',    [], ...
                      'symFlagLin',   [], ...
                      'precCompLin',  [], ...
+                     'samCompLin',   [], ...
                      'newtonLin',    [], ...
                      'timeLin',      [], ...
                      'Delta_T',      [], ...
@@ -127,9 +126,6 @@ classdef linearSolver < handle
 
       % System block metadata from describeSystem
       systemInfo
-
-      % True when SAM is owned by an inner preconditioner (e.g. aAMG inside RACP)
-      hasInnerSAM = false
    end
 
    properties (Access = public)
@@ -181,22 +177,22 @@ classdef linearSolver < handle
 
             % Non supported physics for the preconditioner
             if ~obj.ChronosFlag
-               obj.SAM = SAM('none');
+               obj.useSAM = 'none';
                return;
             end
 
             % Chronos exists
             addpath(genpath(ChronosDir));
 
-            % Bind inner SAM if supported by the preconditioner tree; otherwise use outer SAM
-            innerSAM = obj.Prec.getSAM();
-            if ~isempty(innerSAM)
-               innerSAM.setUseSAM(obj.useSAM);
-               obj.SAM = innerSAM;
-               obj.hasInnerSAM = true;
-            else
-               obj.SAM = SAM(obj.useSAM);
-               obj.hasInnerSAM = false;
+            % Activate inner SAM when requested and supported by the preconditioner tree
+            if ~strcmpi(obj.useSAM, 'none')
+               sam = obj.Prec.getSAM();
+               if ~isempty(sam)
+                  sam.setUseSAM(obj.useSAM);
+               else
+                  gresLog().warning(3, 'SAM is not supported for %s; disabling SAM.', class(obj.Prec));
+                  obj.useSAM = 'none';
+               end
             end
 
             % Adaptively determine block permutation from the resolved preconditioner hierarchy
@@ -240,11 +236,7 @@ classdef linearSolver < handle
       % Function to get the total time taken by the linear solver for
       % preconditioner computation and solve step
       function tot = getTotalTime(obj)
-         samTime = 0;
-         if ~isempty(obj.SAM)
-            samTime = sum(obj.SAM.CompLin);
-         end
-         tot = obj.stats.aTimeComp + obj.stats.aTimeSolve + samTime;
+         tot = obj.stats.aTimeComp + obj.stats.aTimeSolve + sum(obj.stats.samCompLin);
       end
 
       % Permute cell array blocks of matrix A and RHS b to the specified
