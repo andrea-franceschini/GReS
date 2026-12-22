@@ -92,6 +92,12 @@ function [x,flag] = SolveLin(obj,A,b,time,nonlinIter,isRetry)
    % Contact has had the active set change significantly.
    % Directly recompute the preconditioner
    checkContact(obj);
+
+   % On a nonlinear solver backstep, the previous preconditioner comes from a
+   % diverged state, so recompute it fresh rather than reusing or updating SAM
+   if ~isempty(obj.stats.timeLin) && time < obj.stats.timeLin(end)
+      obj.requestPrecComp = true;
+   end
    
    % Save the solver type
    firstSolver = obj.SolverType;
