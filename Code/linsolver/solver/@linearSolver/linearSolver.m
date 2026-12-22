@@ -340,7 +340,7 @@ classdef linearSolver < handle
          if isfield(parm, 'saveMatType')
             obj.saveMatType = parm.saveMatType;
             switch parm.saveMatType
-               case {"none","all"}
+               case {"none","all","failed"}
                case "selected"
                   assert(isfield(parm, 'saveMatSolves'));
                   obj.saveMatSolves = parm.saveMatSolves;

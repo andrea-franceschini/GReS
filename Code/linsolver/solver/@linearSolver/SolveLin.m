@@ -227,6 +227,9 @@ function [x,flag] = SolveLin(obj,A,b,time,nonlinIter,isRetry)
          saveLinearSystem(obj, backupA, backupb, obj.nSolve, true);
          error('Chronos could not solve. Fallback to Matlab blocked due to excessive system size')
       end
+      if strcmpi(obj.saveMatType, 'failed')
+         saveLinearSystem(obj, backupA, backupb, obj.nSolve, true);
+      end
       [x,flag] = matlab_solve(obj,backupA,backupb,time,nonlinIter);
 
       % Fall back to matlab to continue without breaking the
