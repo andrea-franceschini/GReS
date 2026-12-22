@@ -19,6 +19,11 @@ classdef efemPrec < preconditioner
       nsyTol
    end
 
+   properties (Access = private)
+      % Base left-preconditioner handle (used to restore symmetric blocks)
+      baseApply_L = []
+   end
+
    methods
       % Function to compute the preconditioner
       A = Compute(obj,A,sym,varargin)
@@ -41,12 +46,49 @@ classdef efemPrec < preconditioner
 
          % Recompute jump block factorization and coupling handles while keeping innerPrec frozen
          obj.FSAI.Compute(A(jBlk, jBlk), symm);
-         invC = @(x) obj.FSAI.Prec.right * (obj.FSAI.Prec.left * x);
+         fsaiL = obj.FSAI.Prec.left;
+         fsaiR = obj.FSAI.Prec.right;
+         invC = @(x) fsaiR * (fsaiL * x);
          B1 = cell2matrix(A(uBlk, jBlk));
          B2 = cell2matrix(A(jBlk, uBlk));
          obj.Apply_L = @(x) obj.ApplyLeft(x, B1, B2, invC);
 
          obj.innerPrec.updateStateBlocks(A(uBlk, uBlk));
+      end
+
+      % Delegate SAM discovery to inner preconditioner
+      function sam = getSAM(obj)
+         sam = obj.innerPrec.getSAM();
+      end
+
+      % Restore symmetric outer blocks and clear inner SAM
+      function clearSAM(obj)
+         obj.Apply_L = obj.baseApply_L;
+         obj.innerPrec.clearSAM();
+      end
+
+      % Refresh jump-block FSAI and reverse Schur complement, then propagate to inner SAM
+      function computeSAM(obj, A, symMat, tPrep)
+         if nargin < 4 || isempty(tPrep)
+            tPrep = 0;
+         end
+         sam = obj.getSAM();
+         if ~sam.requestComp
+            obj.innerPrec.computeSAM([], [], 0);
+            return;
+         end
+
+         tStart = tic;
+         [S, symMatS, B1, B2, invC] = obj.buildReverseSchur(A, symMat);
+         tSelfPrep = toc(tStart);
+
+         obj.innerPrec.computeSAM(S, symMatS, tPrep + tSelfPrep);
+
+         if ~isempty(sam.N)
+            obj.Apply_L = @(x) obj.ApplyLeft(x, B1, B2, invC);
+         else
+            obj.Apply_L = obj.baseApply_L;
+         end
       end
 
       % Constructor Function
@@ -153,6 +195,50 @@ classdef efemPrec < preconditioner
       function coupled = coupledJumpBlocks(obj, mainFreeze, jBlk)
          mfDoms = unique([obj.blockInfo(mainFreeze).domainId]);
          coupled = jBlk(ismember([obj.blockInfo(jBlk).domainId], mfDoms));
+      end
+
+      % Factorize jump blocks with FSAI and assemble reverse Schur complement on displacement blocks
+      function [S, symMatS, B1, B2, invC, tFsai] = buildReverseSchur(obj, A, symMat)
+         uBlk = obj.getPhysicsBlocks("displacements");
+         jBlk = obj.getVarBlocks("fractureJump");
+
+         tIn = tic;
+         obj.FSAI.Compute(A(jBlk, jBlk), symMat(jBlk, jBlk));
+         tFsai = toc(tIn);
+
+         fsaiL = obj.FSAI.Prec.left;
+         fsaiR = obj.FSAI.Prec.right;
+         invC = @(x) fsaiR * (fsaiL * x);
+
+         nU = numel(uBlk);
+         S = A(uBlk, uBlk);
+         symMatS = symMat(uBlk, uBlk);
+         fsaiValidSym = obj.FSAI.PrecSym && obj.FSAI.posDef;
+
+         invC_Aju = cell(1, nU);
+         for c = 1:nU
+            Aju_c = cell2matrix(A(jBlk, uBlk(c)));
+            if nnz(Aju_c) > 0
+               invC_Aju{c} = invC(Aju_c);
+            end
+         end
+
+         for r = 1:nU
+            Auj_r = cell2matrix(A(uBlk(r), jBlk));
+            if nnz(Auj_r) == 0
+               continue;
+            end
+            for c = 1:nU
+               if ~isempty(invC_Aju{c})
+                  S{r, c} = S{r, c} - Auj_r * invC_Aju{c};
+                  symMatS(r, c) = symMatS(r, c) && fsaiValidSym && ...
+                     all(symMat([uBlk(r), jBlk], [uBlk(c), jBlk]), 'all');
+               end
+            end
+         end
+
+         B1 = cell2matrix(A(uBlk, jBlk));
+         B2 = cell2matrix(A(jBlk, uBlk));
       end
 
       % Apply the left preconditioner

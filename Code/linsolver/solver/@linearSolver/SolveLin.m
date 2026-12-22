@@ -146,8 +146,10 @@ function [x,flag] = SolveLin(obj,A,b,time,nonlinIter,isRetry)
       % Scale the matrix using the precomputed diagonal scaling
       A = obj.Ruiz.scaleCellMat(A);
 
-      % Update the state of the blocks in certain preconditioners
-      obj.Prec.updateStateBlocks(A);
+      % Refresh outer blocks unless inner computeSAM will perform the full pass
+      if ~(obj.hasInnerSAM && obj.SAM.requestComp)
+         obj.Prec.updateStateBlocks(A);
+      end
 
       % Update stats
       obj.params.nSolveSinceLastPrecComp = obj.params.nSolveSinceLastPrecComp + 1;
