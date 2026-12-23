@@ -87,6 +87,6 @@ in a nonConforming simulation.
 
 
   <Solver>
-    <Poromechanics />
+    <SolidMechanics />
   </Solver>
 </Problem>

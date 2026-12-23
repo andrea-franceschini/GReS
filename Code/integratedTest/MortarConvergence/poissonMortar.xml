@@ -19,17 +19,12 @@
 
   </Domain>
 
-  <Interface>
-    <MeshTying 
-               multiplierType="dual"
-               masterDomain = "1" slaveDomain = "1"
-               masterSurface = "1"  slaveSurface = "3" >
-
-      <Quadrature type="SegmentBasedQuadrature"
-                  nGP="6"
-                  nInt="5"/>
-
-    </MeshTying>
+  <Interface masterDomain="1" masterSurface="1" slaveDomain="1" slaveSurface="3">
+    <Constraint>
+      <MortarContinuity variable="u" multiplierType="standard">
+        <quadrature type="SegmentBasedQuadrature" gaussOrder="6" />
+      </MortarContinuity>
+    </Constraint>
   </Interface>
 
 </struct>

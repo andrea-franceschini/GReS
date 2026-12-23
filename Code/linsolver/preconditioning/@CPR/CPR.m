@@ -34,62 +34,131 @@ classdef CPR < preconditioner
 
    properties (Access = private)
 
-      % Problemsolver reference
-      problemsolver
-
-      % Discretizer domains
-      domain
-
-      % Number of domains/interfaces
-      nDom
-      nInt
-
-   end
-
-   properties (GetAccess = public, SetAccess = private)
-
-      % Matrix symmetry (multiphase flow systems are nonsymmetric)
-      PrecSym = false
-
-      % AMG parameters structure
-      params
-
-      % Physics
-      phys
-
-      % Max threads
-      maxThreads
+      % Model reference
+      model
 
    end
 
    methods (Access = public)
 
       % Compute the preconditioner
-      A = Compute(obj,A,varargin)
+      A = Compute(obj,A,symMat,varargin)
+
+      % Constructor
+      function obj = CPR(debugflag,model,simparams)
+
+         % Call base class constructor
+         obj = obj@preconditioner();
+
+         obj.DEBUGflag = debugflag;
+         obj.model = model;
+
+         % Read optional cprType override from linear solver params
+         lsp = simparams.linSolverParams;
+         if isfield(lsp, 'cprType')
+            obj.cprType = lsp.cprType;
+         end
+
+         % Create inner aAMG instance for pressure
+         obj.AMGP = aAMG(debugflag, model, simparams, "pressure");
+
+         % Create inner aFSAI instance for smoothing
+         obj.FSAI = aFSAI(debugflag);
+         obj.PrecSym = false;
+
+      end
+
+      % Set sub-preconditioners for CPR (pressure stage)
+      function setSubPrecs(obj, varargin)
+         for k = 1:2:numel(varargin)
+            if strcmpi(string(varargin{k}), "pressure")
+               obj.AMGP = varargin{k+1};
+            end
+         end
+      end
+
+      % Determine adaptive block ordering for activeBlockIds
+      function blockOrder = getBlockOrdering(obj, blocks, activeBlockIds)
+         activeMeta = blocks(activeBlockIds);
+         pBlocks = activeBlockIds([activeMeta.varName] == "pressure");
+         sBlocks = activeBlockIds([activeMeta.varName] == "saturation");
+         pOrder = obj.AMGP.getBlockOrdering(blocks, pBlocks);
+         blockOrder = [pOrder, sBlocks];
+      end
+
+      % Set diagonal block scope and propagate pressure blocks (and interfaces) to AMGP
+      function setBlockScope(obj, sysInfo, blockIds)
+         setBlockScope@preconditioner(obj, sysInfo, blockIds);
+         pBlk = obj.getPhysicsBlocks("pressure");
+         obj.AMGP.setBlockScope(sysInfo, obj.precBlocks(pBlk));
+      end
+
+      % Delegate system rate scaling to pressure preconditioner
+      function [A, b] = scaleSystem(obj, A, b)
+         [A, b] = obj.AMGP.scaleSystem(A, b);
+      end
+
+      % Propagate parent augmentation nonlinearity flag to pressure preconditioner
+      function setParentAugmentationNonlinear(obj, isNonLin)
+         obj.isParentAugmentationNonlinear = logical(isNonLin);
+         obj.AMGP.setParentAugmentationNonlinear(obj.isParentAugmentationNonlinear);
+      end
+
+      % Delegate state block updates to pressure preconditioner
+      function updateStateBlocks(obj, A)
+         pBlk = obj.getPhysicsBlocks("pressure");
+         obj.AMGP.updateStateBlocks(A(pBlk, pBlk));
+      end
+
+      % Return local block indices eligible for Ruiz freezing (never frozen when saturation is coupled)
+      function blocks = getFreezeBlocks(obj)
+         pBlk = obj.getPhysicsBlocks("pressure");
+         sBlk = obj.getVarBlocks("saturation");
+         blocks = obj.getChildFreezeBlocks(obj.AMGP, pBlk, sBlk, ...
+            @(mf, aux) obj.coupledSatBlocks(mf, aux), @(aux) isempty(aux));
+      end
+
+      % Build timing tree including pressure AMG and full-system FSAI
+      function node = getTimingTree(obj, label)
+         if nargin < 2
+            label = [];
+         end
+         node = getTimingTree@preconditioner(obj, label);
+         node.children = [obj.AMGP.getTimingTree(), obj.FSAI.getTimingTree()];
+      end
+   end
+
+   methods (Access = private)
+
+      % Return saturation blocks belonging to the domains of mainFreeze
+      function coupled = coupledSatBlocks(obj, mainFreeze, sBlk)
+         mfDoms = unique([obj.blockInfo(mainFreeze).domainId]);
+         coupled = sBlk(ismember([obj.blockInfo(sBlk).domainId], mfDoms));
+      end
 
       % Left preconditioner application
-      function x = ApplyLeft(obj,b,ndofP,dss,Aps,Amat,pRows,invPCols)
+      function x = ApplyLeft(obj, b, ndofP, ndofS, pTwoPhaseIdx, sMatchedIdx, invDss, Aps, Amat, pRows, invPCols)
 
-         r1 = b(1:ndofP);       % Wetting mass balance residual
-         r2 = b(ndofP+1:end);   % Non-wetting mass balance residual
+         r_p = b(1:ndofP);       % Wetting / pressure equations
+         r_s = b(ndofP+1:end);   % Non-wetting equations
 
-         % Jacobi saturation update
-         zs = zeros(size(r1));
-         valid = abs(dss) > eps*max(abs(dss));
-         zs(valid) = r1(valid) ./ dss(valid);
+         % Jacobi saturation update on two-phase domains
+         zs = zeros(ndofS, 1);
+         zs(sMatchedIdx) = invDss .* r_p(pTwoPhaseIdx);
 
-         % Coupling update
-         wp = r2 - Aps * zs;
+         % Decoupled pressure RHS: coupling update on two-phase domains, residual unchanged on single-phase
+         r_s_upd = r_s - Aps * zs;
+         wp = r_p;
+         wp(pTwoPhaseIdx) = r_s_upd(sMatchedIdx);
 
-         % AMG pressure solve
+         % AMG pressure solve across all pressure blocks
          zp = obj.AMGP.Apply_L(wp);
 
          % Intermediate solution and residual update
          x1 = [zp; zs];
          r_upd = b - Amat * x1;
 
-         % Second-stage smoothing on updated residual using FSAI
-         % Permute and inverse permute the rows to apply the permuted FSAI
+         % Second-stage smoothing on updated residual using permuted FSAI
          r_int = r_upd(pRows);
          x_int = obj.FSAI.Apply_L(r_int);
          x2 = x_int(invPCols);
@@ -99,39 +168,8 @@ classdef CPR < preconditioner
       end
 
       % Right preconditioner application (identity)
-      function x = ApplyRight(~,b,varargin)
+      function x = ApplyRight(~, b, varargin)
          x = b;
-      end
-
-      % Constructor
-      function obj = CPR(debugflag,problemsolver,varargin)
-
-         % Call base class constructor
-         obj = obj@preconditioner();
-
-         obj.DEBUGflag = debugflag;
-         obj.problemsolver = problemsolver;
-         obj.domain = problemsolver.domains;
-         obj.nDom = problemsolver.nDom;
-         obj.nInt = problemsolver.nInterf;
-
-         % Check if user specified parameters in simparams
-         if isfield(problemsolver.simparams, 'linSolverParams')
-            lsp = problemsolver.simparams.linSolverParams;
-            if isfield(lsp, 'cprType')
-               obj.cprType = lsp.cprType;
-            end
-         end
-
-         % Create inner aAMG instance for pressure
-         obj.AMGP = aAMG(debugflag, problemsolver, "pressure");
-         obj.maxThreads = obj.AMGP.maxThreads;
-         obj.params = obj.AMGP.params;
-
-         % Create inner aFSAI instance for smoothing
-         obj.FSAI = aFSAI(debugflag);
-         obj.PrecSym = false;
-
       end
    end
 end

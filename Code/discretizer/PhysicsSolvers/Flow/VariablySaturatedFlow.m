@@ -1,8 +1,6 @@
 classdef VariablySaturatedFlow < SinglePhaseFlowFVTPFA
   % Variably Saturated flow
-  % Subclass of SPFlow
   % Implements Richards equations for unsaturated flow in vadose region
-  % It is subclass of SPFlow since most of the methods are the same
 
   properties
     lw            % upstream mobility
@@ -54,16 +52,15 @@ classdef VariablySaturatedFlow < SinglePhaseFlowFVTPFA
 
       if isNewtonNLSolver(obj)
         Jh = computeJacobianPartJhNewton(obj,p,dlw);
-        Jp = computeJacobianPartJpNewton(obj,dt,p,pOld,Sw,dSw,d2Sw);
         J = J + dt*Jh;
         if ~obj.steadyState
-          J = J + Jp;
+          J = J + computeJacobianPartJpNewton(obj,dt,p,pOld,Sw,dSw,d2Sw);
         end
       end
 
-      obj.domain.J{obj.fieldId,obj.fieldId} = J;
-
-      obj.domain.rhs{obj.fieldId} = rhs;
+      model = obj.domain.model;
+      model.setJacobian(obj.domain,J,obj.fieldId);
+      model.setResidual(obj.domain,rhs,obj.fieldId);
 
     end
 
@@ -97,11 +94,11 @@ classdef VariablySaturatedFlow < SinglePhaseFlowFVTPFA
       end
     end
 
-    function writeSolution(obj,fac,tID)
+    function values = writeSolution(obj,fac)
       state = obj.domain.state.interpolate(fac);
 
-      obj.domain.outstate.results(tID).pressure = state.pressure;
-      obj.domain.outstate.results(tID).saturation = state.saturation;
+      values.pressure = state.pressure;
+      values.saturation = state.saturation;
     end
 
     function [ents,vals] = getBC(obj,bcId,t)
@@ -199,6 +196,27 @@ classdef VariablySaturatedFlow < SinglePhaseFlowFVTPFA
       out = false;
     end
 
+    function [lw,dlw] = computeMobility(obj,p,cellIds)
+      % Explicit cell IDs are used on subfaces. Bulk face assembly uses
+      % the upstream cells selected by computeUpElemAndProperties.
+      if nargin < 3
+        cellIds = obj.upElem;
+      end
+      mat = obj.domain.materials;
+      tags = obj.grid.cells.tag(cellIds);
+      lw = zeros(numel(cellIds),1);
+      dlw = zeros(size(lw));
+      for tag = reshape(unique(tags),1,[])
+        mask = tags == tag;
+        curves = mat.getMaterial(tag).PorousRock.Curves;
+        [lw(mask),dlw(mask)] = curves.computeRelativePermeability(p(cellIds(mask)));
+      end
+      mu = mat.getFluid().getDynViscosity();
+      lw = lw/mu;
+      % Curves differentiate with respect to capillary pressure, -p.
+      dlw = -dlw/mu;
+    end
+
   end
 
   methods (Access = protected)
@@ -220,25 +238,6 @@ classdef VariablySaturatedFlow < SinglePhaseFlowFVTPFA
         dSw(isElMat) = (Sws-Swr)*dSw(isElMat);
         d2Sw(isElMat) = (Sws-Swr)*d2Sw(isElMat);
       end
-    end
-
-    function [lw,dlw] = computeMobility(obj,p)
-      % COMPUTEMOBILITY compute the mobility and its derivatives
-      % for the upstream elements for each face
-      nIntFaces = length(obj.upElem);
-      lw = zeros(nIntFaces,1);
-      dlw = zeros(nIntFaces,1);
-      cells = obj.grid.cells;
-      matUpElem = cells.tag(obj.upElem);
-      mat = obj.domain.materials;
-      for m = 1:cells.nTag
-        isElMat = matUpElem == m;
-        p = p(obj.upElem(isElMat));
-        [lw(isElMat), dlw(isElMat)] = mat.getMaterial(m).PorousRock.Curves.computeRelativePermeability(p);
-      end
-      mu = mat.getFluid().getDynViscosity();
-      lw = lw/mu;
-      dlw = dlw/mu;
     end
 
     function [lpt, dlpt] = computeMobilityBoundary(obj,pcells,pface,faceId)
@@ -288,7 +287,7 @@ classdef VariablySaturatedFlow < SinglePhaseFlowFVTPFA
       gamma = obj.domain.materials.getFluid().getSpecificWeight();
       if gamma > 0
         zVec = obj.grid.cells.center(:,3);
-        zNeigh = zVec(neigh);
+        zNeigh = reshape(zVec(neigh),size(neigh));
         lElemIsUp = (p(neigh(:,1)) - p(neigh(:,2))) + gamma*(zNeigh(:,1) - zNeigh(:,2)) > 0;
       else
         lElemIsUp = p(neigh(:,1)) >= p(neigh(:,2));
@@ -298,7 +297,6 @@ classdef VariablySaturatedFlow < SinglePhaseFlowFVTPFA
       [Sw,dSw,d2Sw] = computeSaturation(obj,p);
       dSw = - dSw;
       [lw,dlw] = computeMobility(obj,p);
-      dlw = - dlw;
     end
 
     function Jh = computeJacobianPartJhNewton(obj,pTau,dMob)
@@ -317,8 +315,8 @@ classdef VariablySaturatedFlow < SinglePhaseFlowFVTPFA
       % Get pairs of faces that contribute to the subdomain
       neigh = obj.grid.faces.neighbors(obj.isIntFaces,:);
       zVec = obj.grid.cells.center(:,3);
-      zNeigh = zVec(neigh);
-      pTau = pTau(neigh);
+      zNeigh = reshape(zVec(neigh),size(neigh));
+      pTau = reshape(pTau(neigh),size(neigh));
       nneigh = length(dMob);
       % [~,~,reorder] = unique([neigh(:,1); neigh(:,2); obj.upElem'; subCells]);
       [~,~,reorder] = unique([neigh(:,1); neigh(:,2); obj.upElem']);

@@ -21,14 +21,10 @@
           saveHistory="1"/>
 
 
-  <Interface>
-    <MeshTying
-               masterDomain = "2" masterSurface = "6"
-               slaveDomain = "1" slaveSurface = "5"
-               multiplierType = "P0">
-    </MeshTying>
-
-
+  <Interface masterDomain="2" masterSurface="6" slaveDomain="1" slaveSurface="5">
+    <Constraint>
+      <MortarContinuity variable="displacements" multiplierType="P0"/>
+    </Constraint>
   </Interface>
 
 </Problem>

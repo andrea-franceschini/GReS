@@ -2,34 +2,37 @@ classdef (Abstract) SolutionScheme < handle
   % General solution scheme class
   % Implement the time loop and basic operations that are common to all
   % solution schemes
-  
+
 
   properties (SetAccess = protected, GetAccess = public)
-    %
-    %
+
     tOld                % tOld: previous converged time instant
     t                   % simulation time
     tStep               % simulation time step
     dt                  % current time step size
-    dtSave              % stored time step size 
-    nVars               % total number of inner variable fields in the model
+    dtSave              % stored time step size
     attemptedReset      % flag for attempting a configuration reset
     iniState            % initial state of the simulation for solver reset
-    isFirstRun = true   % flag if the simulation is first ever or first after a reset   
+    isFirstRun = true   % flag if the simulation is first ever or first after a reset
     targetTimeID        % id for printTimes list for which solution is required
     restartControl      % variable to control the save point for restart
     rhsNormIt0 = 0      % initial residual norm of current step
+
   end
 
 
   properties (Access = public)
-    nDom                % number of domains in the model
-    nInterf             % number of interfaces in the model
-    linsolver             % instance of linear solver object
-    output                % object handling the output of the simulation
-    simparams             % parameters of the simulations (shared)
-    domains               % array of Discretizer objects
-    interfaces            % cell array of interfaces objects
+
+    model
+    simparams
+    output
+    linsolver
+
+  end
+
+
+  properties (Access = protected)
+    results = struct('time',{},'value',{})
   end
 
 
@@ -90,7 +93,7 @@ classdef (Abstract) SolutionScheme < handle
     end
 
     function saveHistory(obj)
-      obj.output.saveHistory();
+      obj.output.saveHistory(obj.results);
     end
 
     function saveRestart(restartObj,varargin)
@@ -113,6 +116,25 @@ classdef (Abstract) SolutionScheme < handle
       gresLog().log(2,'\n Restart file saved: %s\nSimulation time: %g\n',...
         restartFile,restartObj.t);
     end
+
+
+    function res = getResults(obj,timeId,name)
+      % Select output records by index, optionally extracting one owner.
+      res = obj.results;
+      if nargin >= 2 && ~isempty(timeId)
+        res = res(timeId);
+      end
+      if nargin >= 3
+        if isempty(res)
+          res = struct([]);
+        else
+          values = [res.value];
+          res = [values.(name)];
+        end
+      end
+    end
+
+
   end
 
 
@@ -120,18 +142,12 @@ classdef (Abstract) SolutionScheme < handle
 
     function setSolutionScheme(obj,varargin)
       default = struct('simulationparameters',SimulationParameters.empty,...
-                       'output',missing,...
-                       'domains',Discretizer.empty,...
-                       'interface',missing);
+        'output',missing,...
+        'model',Model.empty);
 
       params = readInput(default,varargin{:});
-
+      obj.model = params.model;
       obj.simparams = params.simulationparameters;
-      obj.domains = params.domains;
-
-      if ~ismissing(params.interface)
-        obj.interfaces = params.interface;
-      end
 
       if ~ismissing(params.output)
         obj.output = params.output;
@@ -139,14 +155,11 @@ classdef (Abstract) SolutionScheme < handle
         obj.output = OutState();
       end
 
-      obj.nDom = numel(obj.domains);
-      obj.nInterf = numel(obj.interfaces);
-
       assert(~isempty(obj.simparams),"Input 'simulationParameters'" + ...
         " is required for SolutionScheme")
-      assert(obj.nDom > 0,"Input 'domains'" + ...
-        " is required for SolutionScheme")
+
     end
+
 
     function initialize(obj)
 
@@ -155,29 +168,26 @@ classdef (Abstract) SolutionScheme < handle
         obj.reset();
       end
 
-      obj.nVars = 0;
-
       % store initial state and setup simulation
 
-      for i = 1:obj.nDom
-        dom = obj.domains(i);
+      for i = 1:numel(obj.model.domains)
+        dom = obj.model.domains(i);
         state = dom.getState;
         state.time = obj.simparams.tIni;
         dom.setState(state);
         initialize(dom);
         state = dom.getState();
         obj.iniState.domains{i} = state;
-        % set old and initial state 
+        % set old and initial state
         dom.setStateInit(state);
         dom.setStateOld(state);
         dom.outstate = obj.output;
         dom.simparams = obj.simparams;
-        dom.domainId = i;
-        obj.nVars = obj.nVars + dom.dofm.getNumberOfVariables();
+        dom.id = i;
       end
 
-      for i = 1:obj.nInterf
-        interf = obj.interfaces{i};
+      for i = 1:numel(obj.model.interfaces)
+        interf = obj.model.interfaces(i);
         state = interf.getState;
         state.time = obj.simparams.tIni;
         interf.setState(state);
@@ -187,13 +197,25 @@ classdef (Abstract) SolutionScheme < handle
         % set old and initial state
         interf.setStateInit(state);
         interf.setStateOld(state);
-        interf.interfId = i;
+        interf.id = i;
         interf.outstate = obj.output;
+      end
+
+      if obj.output.writeSolution
+        domainNames = arrayfun(@(owner) char(owner.getOutName()), ...
+          obj.model.domains,'UniformOutput',false);
+        interfaceNames = arrayfun(@(owner) char(owner.getOutName()), ...
+          obj.model.interfaces,'UniformOutput',false);
+        names = [domainNames(:); interfaceNames(:)];
+        assert(all(cellfun(@isvarname,names)), ...
+          'GReS:InvalidOutputName','Domain and interface output names must be valid MATLAB field names.');
+        assert(numel(unique(names)) == numel(names), ...
+          'GReS:DuplicateOutputName','Domain and interface output names must be unique.');
       end
 
       obj.isFirstRun = false;
 
-      obj.attemptedReset = ~obj.simparams.attemptSimplestConfiguration || obj.nInterf == 0;
+      obj.attemptedReset = ~obj.simparams.attemptSimplestConfiguration || isempty(obj.model.interfaces);
 
       % Prepare folder to save the restart files.
       obj.output = obj.output.prepareRestart();
@@ -203,20 +225,21 @@ classdef (Abstract) SolutionScheme < handle
       else
         obj.restartControl = 0.;
       end
-      
+
     end
 
     function reset(obj)
       % reset the simulation  at its initial state
 
-      for i = 1:obj.nDom
-        setState(obj.domains(i),obj.iniState.domains{i});
+      for i = 1:numel(obj.model.domains)
+        setState(obj.model.domains(i),obj.iniState.domains{i});
       end
 
-      for i = 1:obj.nInterf
-        setState(get(obj.iniState.interfaces{i}));
+      for i = 1:numel(obj.model.interfaces)
+        obj.model.interfaces(i).setState(obj.iniState.interfaces{i});
       end
 
+      obj.results = struct('time',{},'value',{});
       if ~isempty(obj.output)
         obj.output.reset();
       end
@@ -228,7 +251,7 @@ classdef (Abstract) SolutionScheme < handle
       if ~isempty(obj.output)
         obj.output.savePvd();
 
-        obj.output.saveHistory();
+        obj.saveHistory();
       end
     end
 
@@ -236,13 +259,7 @@ classdef (Abstract) SolutionScheme < handle
       if ~flConv && ~obj.attemptedReset
         % allow a configuration reset to attempt saving the simulation
 
-        for i = 1:obj.nDom
-          resetConfiguration(obj.domains(i));
-        end
-
-        for i = 1:obj.nInterf
-          resetConfiguration(obj.interfaces{i});
-        end
+        obj.model.resetConfiguration();
 
         obj.tStep = obj.tStep - 1;
         obj.t = obj.t - obj.dt;
@@ -263,7 +280,7 @@ classdef (Abstract) SolutionScheme < handle
         obj.tStep = obj.tStep - 1;
         dtNew = obj.dt/obj.simparams.divFac;  % Time increment chop
         goBackState(obj);
-        
+
         if dtNew < obj.simparams.dtMin
           if obj.output.restart.on
             obj.saveRestart('fail');
@@ -300,17 +317,17 @@ classdef (Abstract) SolutionScheme < handle
       end
     end
 
-    function sol = solve(obj,J,rhs,varargin)
-      
+    function sol = solve(obj,J,res,varargin)
+
       % Extract the Newton iteration count when provided
       if ~isempty(varargin)
-         newtonIter = varargin{1};
+        newtonIter = varargin{1};
       else
-         newtonIter = 1;
+        newtonIter = 1;
       end
 
       % Actual solution of the system
-      [sol,~] = obj.linsolver.SolveLin(J,rhs,obj.t,newtonIter);
+      [sol,~] = obj.linsolver.SolveLin(J,res,obj.t,newtonIter);
     end
 
     function setLinearSolver(obj,varargin)
@@ -326,11 +343,11 @@ classdef (Abstract) SolutionScheme < handle
     end
 
     function applyDirVal(obj)
-      for i = 1:obj.nDom
-        discretizer = obj.domains(i);
+      for i = 1:numel(obj.model.domains)
+        discretizer = obj.model.domains(i);
 
         % Check if boundary conditions are defined for the i-th domain
-        if ~isempty(obj.domains(i).bcs)
+        if ~isempty(obj.model.domains(i).bcs)
 
           % Apply Dirichlet boundary values to i-th domain
           applyDirVal(discretizer,obj.t);
@@ -339,56 +356,35 @@ classdef (Abstract) SolutionScheme < handle
     end
 
     function applyBC(obj)
-      for i = 1:obj.nDom
-        discretizer = obj.domains(i);
+      for i = 1:numel(obj.model.domains)
+        domain = obj.model.domains(i);
         % Apply BCs to the blocks of the linear system
-        applyBC(discretizer, obj.t);
-
-        % Apply BC to domain coupling matrices
-        for j = discretizer.interfaceList
-          applyBC(obj.interfaces{j},i,discretizer.bcs,obj.t);
-        end
+        applyBC(domain, obj.t);
       end
     end
 
     function updateState(obj,dSol)
-      % update domain and interface state using incremental solution
-      dSol_fix = dSol;
-      for i = 1:obj.nDom
-        N = obj.domains(i).dofm.totDoF;
-        du = dSol(1:N);
-        updateState(obj.domains(i),du);
-        dSol = dSol(N+1:end);
-      end
 
-      % update interface state
-      for j = 1:obj.nInterf
-        N = obj.interfaces{j}.totMult;
-        if N == 0
-          du = dSol_fix;
-        else
-          du = dSol(1:N);
-        end
-        obj.interfaces{j}.updateState(du);
-        dSol = dSol(N+1:end);
-      end
+      obj.model.updateState(dSol);
+
     end
+
 
     function initializeTimeStep(obj)
 
       obj.tStep = obj.tStep + 1;
 
       % set current time into state objects
-      for i = 1:obj.nDom
-        dom = obj.domains(i);
+      for i = 1:numel(obj.model.domains)
+        dom = obj.model.domains(i);
         dom.setState(obj.t,'time');
-        timeStepSetup(obj.domains(i));
+        timeStepSetup(obj.model.domains(i));
       end
 
-      for i = 1:obj.nInterf
-        interf = obj.interfaces{i};
+      for i = 1:numel(obj.model.interfaces)
+        interf = obj.model.interfaces(i);
         interf.setState(obj.t,'time');
-        timeStepSetup(obj.interfaces{i});
+        timeStepSetup(obj.model.interfaces(i));
       end
     end
 
@@ -415,7 +411,7 @@ classdef (Abstract) SolutionScheme < handle
           obj.printVTK(fac,outTime,obj.output.timeID);
 
           % write results to MAT-file
-          obj.printMAT(fac,obj.output.timeID);
+          obj.printMAT(fac,obj.output.timeID,outTime);
 
           % move to next print time
           obj.output.timeID = obj.output.timeID + 1;
@@ -444,7 +440,7 @@ classdef (Abstract) SolutionScheme < handle
             obj.restartControl = obj.restartControl+1;
             obj.saveRestart();
           end
-        end        
+        end
 
       elseif ~ismissing(obj.output.restart.dt)
 
@@ -463,7 +459,7 @@ classdef (Abstract) SolutionScheme < handle
 
     function printVTK(obj,fac,outTime,tID)
       if obj.output.writeVtk
-        % set folders        
+        % set folders
         obj.output.prepareOutputFolders(tID);
 
         obj.output.vtkFile = com.mathworks.xml.XMLUtils.createDocument('VTKFile');
@@ -473,15 +469,15 @@ classdef (Abstract) SolutionScheme < handle
         blocks = obj.output.vtkFile.createElement('vtkMultiBlockDataSet');
 
         % append blocks looping into domains and interfaces
-        for i = 1:obj.nDom
-          vtmBlock = obj.domains(i).writeVTK(fac,outTime);
+        for i = 1:numel(obj.model.domains)
+          vtmBlock = obj.model.domains(i).writeVTK(fac,outTime);
           if ~isempty(vtmBlock)
             blocks.appendChild(vtmBlock);
           end
         end
         %
-        for i = 1:obj.nInterf
-          vtmBlock = obj.interfaces{i}.writeVTKfile(fac,outTime);
+        for i = 1:numel(obj.model.interfaces)
+          vtmBlock = obj.model.interfaces(i).writeVTKfile(fac,outTime);
           if ~isempty(vtmBlock)
             blocks.appendChild(vtmBlock);
           end
@@ -492,43 +488,37 @@ classdef (Abstract) SolutionScheme < handle
       end
     end
 
-    function printMAT(obj,fac,timeID)
-      % write results into an output structure
-      
-      if obj.output.writeSolution
-        for i = 1:obj.nDom
-          obj.domains(i).writeSolution(fac,timeID);
-        end
-
-        for i = 1:obj.nInterf
-          obj.interfaces{i}.writeSolution(fac,timeID);
-        end
+    function printMAT(obj,fac,timeID,outTime)
+      if ~obj.output.writeSolution
+        return
       end
+
+      value = struct();
+      for i = 1:numel(obj.model.domains)
+        domain = obj.model.domains(i);
+        value.(domain.getOutName()) = domain.writeSolution(fac);
+      end
+      for i = 1:numel(obj.model.interfaces)
+        interface = obj.model.interfaces(i);
+        value.(interface.getOutName()) = interface.writeSolution(fac);
+      end
+
+      obj.results(timeID) = struct('time',outTime,'value',value);
     end
 
     function advanceState(obj)
-      for i = 1:obj.nDom
-        dom = obj.domains(i);
-        advanceState(dom);
-      end
 
-      for i = 1:obj.nInterf
-        interf = obj.interfaces{i};
-        advanceState(interf);
-      end
+      obj.model.advanceState();
+
     end
+
 
     function goBackState(obj)
-      for i = 1:obj.nDom
-        dom = obj.domains(i);
-        goBackState(dom);
-      end
 
-      for i = 1:obj.nInterf
-        interf = obj.interfaces{i};
-        goBackState(interf);
-      end
+      obj.model.goBackState();
+
     end
+
 
     function dt = getNextDt(obj)
 
@@ -542,15 +532,15 @@ classdef (Abstract) SolutionScheme < handle
 
 
       [dt,m] = min([obj.dtSave * obj.simparams.multFac, ...
-                    obj.simparams.dtMax,...
-                    targetTime - obj.t,...
-                    obj.simparams.tMax - obj.t,...
-                    ]);
+        obj.simparams.dtMax,...
+        targetTime - obj.t,...
+        obj.simparams.tMax - obj.t,...
+        ]);
 
       dt = max([dt obj.simparams.dtMin]);
 
       if m == 3
-        % advance target time ID 
+        % advance target time ID
         obj.targetTimeID = obj.targetTimeID + 1;
       else
         % save the current step
@@ -566,20 +556,23 @@ classdef (Abstract) SolutionScheme < handle
       end
     end
 
-    
-    
+
+
+
+
+
 
   end
 
   methods (Static)
 
     function obj = loadRestart(restartFile)
-      
+
       obj = load(restartFile).restartObj;
 
     end
 
-    
+
 
   end
 end

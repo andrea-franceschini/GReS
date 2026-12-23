@@ -1,53 +1,33 @@
-function varargout = buildModel(fileName)
-% This function constructs a full simulation model from a single XML input
-% file. The goal is to assemble all components required for a GReS
-% simulation (geometry, mesh, materials, integration rules, boundary
-% conditions, and output settings) into an array of Discretizer object, one
-% for each domain in the simulation.
-% Optional interface construction is also supported.
-% 
-% FUNCTION: buildModel(fileName)
-% 
-% Reads the XML input using readstruct, extracts the <Domain> block when
-% present, and iterates over each domain specification. For each domain
-% entry, defineDomain is called to create a Discretizer object.
-% The function returns:
-% - The list of fully constructed domain objects  
-% - Optionally, the interface objects connecting multiple domains, if any.
-% 
-% Example usage:
-% domains = buildModel("input.xml");
-% [domains, interfaces] = buildModel("input.xml");
+function [domains,interfaces] = buildModel(input)
+%BUILDMODEL Construct Domain and Interface objects from a struct or XML.
+% Interface entries specify slave/master domain IDs and surface tags.
+% Their Constraint child contains the options under each constraint name.
 
-default = struct('Domain',struct(),...
-                 'Interface',struct());
-
-params = readInput(default,fileName);
-domainInput = params.Domain;
-interfInput = params.Interface;
-
-if numel(fieldnames(domainInput))==0
-  nD = 0;
-else
-nD = numel(domainInput);
+params = readInput(struct('Domain',struct(),'Interface',struct()),input);
+domains = Domain.empty(0,1);
+for entry = configuredEntries(params.Domain)
+  domains(end+1,1) = defineDomain(entry);
 end
 
-domains = [];
-
-for i = 1:nD
-  domains = [domains; defineDomain(domainInput(i))];
-end
-
-varargout{1} = domains;
-
+interfaces = Interface.empty(0,1);
 if nargout > 1
-  if numel(fieldnames(interfInput))>0
-    interfaces = InterfaceSolver.addInterfaces(domains,interfInput);
-    varargout{2} = interfaces;
+  for entry = configuredEntries(params.Interface)
+    options = readInput(struct('slaveDomain',1,'masterDomain',2, ...
+      'slaveSurface',missing,'masterSurface',missing),entry);
+    interface = Interface(domains([options.slaveDomain,options.masterDomain]),options);
+    interface.addConstraints(options.Constraint);
+    interfaces(end+1,1) = interface;
   end
-
+end
 end
 
+
+function entries = configuredEntries(entries)
+if isempty(fieldnames(entries))
+  entries = struct.empty;
+else
+  entries = reshape(entries,1,[]);
+end
 end
 
 
@@ -56,11 +36,14 @@ function domain = defineDomain(input)
 input = readInput(input);
 
 grid = Grid.create(input.Geometry);
+if ~grid.isGeometryProcessed()
+  grid.processGeometry();
+end
 
 if isfield(input,"Materials")
   mat = Materials(input.Materials);
 else
-  mat = [];
+  mat = Materials();
 end
 
 
@@ -68,13 +51,15 @@ end
 if isfield(input,'BoundaryConditions')
   bound = Boundaries(grid,input.BoundaryConditions);
 else
-  bound = [];
+  bound = Boundaries(grid);
 end
 
 
-domain = Discretizer('grid',grid,...
-                     'materials',mat,...
-                     'boundaries',bound);
+options = struct('grid',grid,'materials',mat,'boundaries',bound);
+if isfield(input,'name')
+  options.name = input.name;
+end
+domain = Domain(options);
 
 domain.addPhysicsSolvers(input.Solver);
 

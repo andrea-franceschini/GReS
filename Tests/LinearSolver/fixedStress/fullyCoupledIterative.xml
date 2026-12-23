@@ -130,6 +130,6 @@ in a nonConforming simulation.
 
 
   <Solver>
-    <BiotFullyCoupled />
+    <BiotPoromechanics />
   </Solver>
 </Problem>

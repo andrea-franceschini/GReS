@@ -31,6 +31,7 @@ grid = Grid();
 % Import mesh data into the Mesh object
 MeshFile = "Column_hexa.msh";
 grid.importMesh(fullfile(scriptDir,input_dir,"Mesh",MeshFile));
+grid.processGeometry();
 
 % Creating boundaries conditions.
 bound = Boundaries(grid,fullfile(scriptDir,input_dir,"boundaries.xml"));
@@ -40,11 +41,11 @@ bound = Boundaries(grid,fullfile(scriptDir,input_dir,"boundaries.xml"));
 printUtils = OutState('outputFile',"Output/results",'printTimes',0:5:180,'matFileName',"Output/history");
 
 % Create object handling construction of Jacobian and rhs of the model
-domain = Discretizer('boundaries',bound,...
+domain = Domain('boundaries',bound,...
                      'materials',mat,...
                      'grid',grid);
 
-domain.addPhysicsSolver("BiotFullyCoupled","SinglePhaseFlowFEM",[]);
+domain.addPhysicsSolver("BiotPoromechanics","SinglePhaseFlowFEM",[]);
 
 
 % In this version of the code, the user can assign initial conditions only
@@ -59,7 +60,7 @@ applyTerzaghiIC(domain.state,mat,grid,F);
 % Here, a built-in fully implict solution scheme is adopted with class
 % FCSolver. This could be simply be replaced by a user defined function
 solver = NonLinearImplicit('simulationparameters',simParam,...
-                           'domains',domain,...
+                           'model',Model(domain),...
                            'output',printUtils);
 solver.simulationLoop();
 
@@ -88,7 +89,7 @@ if true
 
 
   % elem vector containing elements centroid along vertical axis
-  flowscheme = getPhysicsSolver(domain,"BiotFullyCoupled").getFlowScheme();
+  flowscheme = getPhysicsSolver(domain,"BiotPoromechanics").getFlowScheme();
   if strcmp(flowscheme,"FEM")
     nodesP = nodesU;
   else
@@ -98,8 +99,9 @@ if true
   end
 
   %Getting pressure and displacement solution for specified time from MatFILE
-  press = [printUtils.results.pressure];
-  disp = [printUtils.results.displacements];
+  domainResults = solver.getResults([],"Domain_1");
+  press = [domainResults.pressure];
+  disp = [domainResults.displacements];
   pressplot = press(nodesP,1:end);
   dispplot = disp(3*nodesU,1:end);
 

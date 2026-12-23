@@ -15,12 +15,11 @@ simparams = SimulationParameters(input.SimulationParameters);
 [domains,interfaces] = buildModel('constantSliding.xml');
 
 solver = NonLinearImplicit('simulationparameters',simparams,...
-                           'domains',domains,...
-                           'interface',interfaces);
+                           'model',Model(domains,interfaces));
 solver.simulationLoop();
 
 % get tangential gap
-state = getState(interfaces{1});
+state = getState(interfaces(1));
 gt = state.tangentialGap(1:2:end);
 anGt = 0.1*sqrt(2);
 tol = 1e-6;

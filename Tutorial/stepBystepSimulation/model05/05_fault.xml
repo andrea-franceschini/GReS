@@ -24,25 +24,13 @@
   <Domain fileName = "model05/05_domRight.xml"/>
   -->
 
-  <Interface>
-    <SolidMechanicsContact
-                           masterDomain = "2" masterSurface = "6"
-                           slaveDomain = "1" slaveSurface = "5"
-                           multiplierType="P0"
-                           augmentationParameter = "1e4"
-                           isSmooth = "0">
-
-      <Coulomb
-               cohesion = "0.1"
-               frictionAngle = "30" />
-
-      <ActiveSet
-                 forceStickBoundary = "z" >>
-
-      </ActiveSet>
-
-    </SolidMechanicsContact>
-
+  <Interface masterDomain="2" masterSurface="6" slaveDomain="1" slaveSurface="5">
+    <Constraint>
+      <SolidMechanicsContact multiplierType="P0" augmentationParameter="1e4" isSmooth="1">
+        <Coulomb cohesion="0.1" frictionAngle="30"/>
+        <ActiveSet forceStickBoundary="z"/>
+      </SolidMechanicsContact>
+    </Constraint>
   </Interface>
 
 
