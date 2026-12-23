@@ -3,10 +3,10 @@
   <Sedimentation>
     <Domain>
       <Grid
-            type = "classic"
-            size = "10,3,0.01"
-            division = "50,15,1"
-            materialTag = "4" />
+          type = "classic"
+          size = "10,3,0.01"
+          division = "50,15,1"
+          materialTag = "4" />
       <NewCellHeightControl> 0.10 </NewCellHeightControl>
     </Domain>
     <Boundary>
