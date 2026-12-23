@@ -1,0 +1,190 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Graben simulation parameters, interface constraints, and solver settings. -->
+<Problem>
+
+  <SimulationParameters
+                        Start="0."
+                        End ="0.1"
+                        DtInit="0.1"
+                        DtMin ="1e-4"
+                        DtMax ="0.2"
+                        incrementFactor = "1.25"
+                        choppingFactor = "2"
+                        MaxNLIteration = "16"
+                        RelativeTolerance = "1.e-8"
+                        AbsoluteTolerance = "1.e-9"
+                        resetConfiguration = "0"
+                        />
+
+  <Interface>
+
+    <MeshTying
+               augmentationParameter = "1e5"
+               stabilizationScale = "1.0"
+               masterDomain = "1" masterSurface = "6"
+               slaveDomain = "2" slaveSurface = "5"
+               forceStick = "0">
+
+      <quadrature
+                  type = "SegmentBasedQuadrature"
+                  gaussOrder="4"
+                  />
+
+      <Coulomb
+               cohesion = "0.0"
+               frictionAngle = "30" />
+
+      <ActiveSet
+                 resetActiveSet = "0"
+                 forceStickBoundary = "0" >
+
+        <Tolerances
+                    sliding = "1e-8"
+                    normalGap = "1e-6"
+                    normalTraction = "-1e-3"
+                    tangentialViolation = "1e-4"
+                    minLimitTraction = "1e-4"
+                    areaChange = "1e-4"
+                    maxActiveSetChange = "6"
+                    />
+
+      </ActiveSet>
+
+    </MeshTying>
+
+    <SolidMechanicsContact
+                           augmentationParameter = "1e5"
+                           stabilizationScale = "1.0"
+                           masterDomain = "2" masterSurface = "6"
+                           slaveDomain = "3" slaveSurface = "5"
+                           forceStick = "0"
+                           isSmooth = "1"
+                           >
+
+      <quadrature
+                  type = "SegmentBasedQuadrature"
+                  gaussOrder="4"
+                  />
+
+      <Coulomb
+               cohesion = "0.0"
+               frictionAngle = "30" />
+
+      <ActiveSet
+                 resetActiveSet = "0"
+                 forceStickBoundary = "0" >
+
+        <Tolerances
+                    sliding = "1e-8"
+                    normalGap = "1e-6"
+                    normalTraction = "-1e-3"
+                    tangentialViolation = "1e-4"
+                    minLimitTraction = "1e-4"
+                    areaChange = "1e-4"
+                    maxActiveSetChange = "6"
+                    />
+
+      </ActiveSet>
+
+    </SolidMechanicsContact>
+
+    <SolidMechanicsContact
+                           augmentationParameter = "1e5"
+                           stabilizationScale = "1.0"
+                           masterDomain = "4" masterSurface = "5"
+                           slaveDomain = "3" slaveSurface = "6"
+                           forceStick = "0"
+                           isSmooth = "1"
+                           >
+
+      <quadrature
+                  type = "SegmentBasedQuadrature"
+                  gaussOrder="4"
+                  />
+
+      <Coulomb
+               cohesion = "0.0"
+               frictionAngle = "30" />
+
+      <ActiveSet
+                 resetActiveSet = "0"
+                 forceStickBoundary = "0" >
+
+        <Tolerances
+                    sliding = "1e-8"
+                    normalGap = "1e-6"
+                    normalTraction = "-1e-3"
+                    tangentialViolation = "1e-4"
+                    minLimitTraction = "1e-4"
+                    areaChange = "1e-4"
+                    maxActiveSetChange = "6"
+                    />
+
+      </ActiveSet>
+
+    </SolidMechanicsContact>
+
+    <MeshTying
+               augmentationParameter = "1e5"
+               isSmooth = "1"
+               stabilizationScale = "1.0"
+               masterDomain = "5" masterSurface = "5"
+               slaveDomain = "4" slaveSurface = "6"
+               forceStick = "0">
+
+      <quadrature
+                  type = "SegmentBasedQuadrature"
+                  gaussOrder="4"
+                  />
+
+      <Coulomb
+               cohesion = "0.0"
+               frictionAngle = "30" />
+
+      <ActiveSet
+                 resetActiveSet = "0"
+                 forceStickBoundary = "0" >
+
+        <Tolerances
+                    sliding = "1e-8"
+                    normalGap = "1e-6"
+                    normalTraction = "-1e-3"
+                    tangentialViolation = "2e-4"
+                    minLimitTraction = "1e-4"
+                    areaChange = "1e-4"
+                    maxActiveSetChange = "6"
+                    />
+
+      </ActiveSet>
+
+    </MeshTying>
+
+  </Interface>
+
+  <Solver>
+
+    <BiotFullyCoupled
+
+                      mechanicsSolver = "EmbeddedFractureMechanics">
+
+      <Mechanics
+                 augmentationParameter = "1e5"
+                 isSmooth = "1">
+
+        <ActiveSet>
+          <Tolerances
+                      sliding = "1e-8"
+                      tangentialViolation = "1e-4"
+                      normalGap = "0.0"
+                      areaChange = "0.0"
+                      />
+        </ActiveSet>
+
+      </Mechanics>
+
+      <Flow targetRegions = "2" />
+    </BiotFullyCoupled>
+
+  </Solver>
+
+</Problem>
