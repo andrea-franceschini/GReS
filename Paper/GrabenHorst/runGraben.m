@@ -51,7 +51,7 @@ end
 
 outPre = OutState('outputFile',fullfile(outputDir,'preStress'),'printTimes',0.025,'solvePrintTimes',0);
 
-interfaces = Interface.empty;
+clear interfaces
 for i = 1:size(doms,1)
   interfaces(i) = Interface(domains(doms(i,[2 1])), ...
     'masterSurface',surfs(i,1),'slaveSurface',surfs(i,2));
@@ -125,7 +125,7 @@ end
 outSim = OutState('outputFile',fullfile(outputDir,'grabenHorstPaper_new'),'printTimes',0:0.1:2.0,'solvePrintTimes',1);
 
 % define interfaces
-interfaces = Interface.empty;
+clear interfaces
 interfaceOptions = [input.Interface.MeshTying(:); input.Interface.SolidMechanicsContact(:)];
 constraintNames = ["MortarContinuity","MortarContinuity", ...
   "SolidMechanicsContact","SolidMechanicsContact"];
