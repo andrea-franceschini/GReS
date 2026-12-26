@@ -9,16 +9,26 @@ for entry = configuredEntries(params.Domain)
   domains(end+1,1) = defineDomain(entry);
 end
 
-interfaces = Interface.empty(0,1);
 if nargout > 1
-  for entry = configuredEntries(params.Interface)
+  interfaces = zeros(0,1);
+  entries = configuredEntries(params.Interface);
+
+  for k = 1:numel(entries)
     options = readInput(struct('slaveDomain',1,'masterDomain',2, ...
-      'slaveSurface',missing,'masterSurface',missing),entry);
-    interface = Interface(domains([options.slaveDomain,options.masterDomain]),options);
-    interface.addConstraints(options.Constraint);
-    interfaces(end+1,1) = interface;
+      'slaveSurface',missing,'masterSurface',missing),entries(k));
+
+    newInterface = Interface( ...
+      domains([options.slaveDomain,options.masterDomain]),options);
+    newInterface.addConstraints(options.Constraint);
+
+    if k == 1
+      interfaces = newInterface;
+    else
+      interfaces(end+1,1) = newInterface;
+    end
   end
 end
+
 end
 
 

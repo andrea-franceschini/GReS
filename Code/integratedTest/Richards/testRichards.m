@@ -69,9 +69,7 @@ solver = NonLinearImplicit('simulationparameters',simParam,...
                            'model',Model(domain),...
                            'output',printUtils);
 solver.simulationLoop();
-
-
-sol = solver.getResults([],"Domain_1");
+sol = solver.getResults();
 
 end
 
@@ -84,16 +82,15 @@ errorTol = 1e-2;
 
 assert(numel(solution)==2);
 
-for sim = 1:numel(solution{1}.time)
-  sol1 = solution{1};
-  sol2 = solution{2};
-  sol1 = sol1(sim);
-  sol2= sol2(sim);
-  % Check if the solution are evaluated at the same time.
-  err = norm((sol1.time-sol2.time)./sol2.time);
-  assert( err < errorTol, ['Test - %i - Results are not evaluated at' ...
-    ' the same time - tabular(%i) analitical(%i)\n'], sim, ...
-    sol1.time(sim), sol2.time(sim));
+tabular = solution{1};
+analytical = solution{2};
+assert(isequal([tabular.time],[5 10]) && ...
+       isequal([tabular.time],[analytical.time]), ...
+       'Expected both Richards solutions at times 5 and 10.');
+
+for sim = 1:numel(tabular)
+  sol1 = tabular(sim).value.Domain_1;
+  sol2 = analytical(sim).value.Domain_1;
 
   % Check if the pressure are approximately the same.
   err = norm((sol1.pressure-sol2.pressure)./sol2.pressure);

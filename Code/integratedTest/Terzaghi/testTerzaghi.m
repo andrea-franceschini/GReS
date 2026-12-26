@@ -11,9 +11,6 @@ cd(scriptDir);
 for elem = ["hexa","tetra"]
   for flow = ["FV","FEM"]
     for scheme = ["FC","FS"]
-      if strcmp(elem,"tetra") && strcmp(scheme,"FS")
-        continue
-      end
       run(elem,flow,scheme);
     end
   end
@@ -175,7 +172,8 @@ else
   zp = zu;
 end
 
-time = solv.model.domains.outstate.timeList;
+records = solv.getResults();
+time = [records.time];
 
 zu = reshape(zu,1,[]);
 zp = reshape(zp,1,[]);

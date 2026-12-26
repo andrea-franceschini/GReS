@@ -75,7 +75,9 @@ classdef IntegratedTests < matlab.unittest.TestCase
     end
 
     function CubeSedimentation(testCase)
-      testCase.assumeTrue(false,'Sedimentation and EvolvingGrid still require the legacy model API.');
+      testFile = fullfile(testCase.testPath,'CubeSedimentation','testSedimentation.m');
+      results = runtests(testFile);
+      testCase.verifyTrue(all([results.Passed]),'Cube sedimentation did not pass.');
     end
 
     function MortarConvergence(testCase)

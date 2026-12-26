@@ -9,19 +9,8 @@
 % due to the internal logic of GRES, this result will be recorded before
 % the creation of the new layer.
 
-% mat(1) = struct('name','Rigid','Cc',0.0001,'Cr',0.0001,'Sp',1000, ...
-%   'Smin',0.1,'Smax',1e5,'emin',0.09999,'e0',0.1,'S0',1);
-% SedimentMaterial.graphVoidOedo(mat,[-2,6],1000);
-
-
-% Get the full path of the currently executing file
-scriptFullPath = mfilename('fullpath');
-scriptDir = fileparts(scriptFullPath);
-cd(scriptDir);
-rmpath(genpath(fullfile(gres_root,...
-        "/Code/integratedTest/CubeSedimentation/Output")));
-% Result's used as reference to comparison.
-ref = repelem(struct('press', 1, 'stress', 1, 'strain', 1), 3);
+% Reference results.
+ref = repmat(struct('time',0,'press',[],'stress',[],'strain',[]),1,5);
 
 ref(1).time = 1.;
 ref(1).press   = [56.9622e-006     0.0000e+000]';
@@ -60,68 +49,67 @@ simParam = SimulationParameters('Start',0.,'End',30.1,'DtInit',1e-0,...
 mat = Materials(fullfile(input_dir,'materials.xml'));
 
 % Create and set the print utility
-% printUtils = OutState(fullfile(input_dir,'output.xml'));
 printUtils = OutState('outputFile','Output/Results','printTimes',[10.1,30]);
 
 % Create object handling construction of Jacobian and rhs of the model
-domain = Discretizer('materials',mat);
+domain = Domain('materials',mat);
 domain.addPhysicsSolvers(fullfile(input_dir,'solver.xml'));
 
 % Solve the problem
 solver = EvolvingGrid('simulationparameters',simParam,...
-                           'domains',domain,...
+                           'model',Model(domain),...
                            'output',printUtils, ...
                            'freezeCbAt',1e0,...
                            'growprint',1);
 solver.simulationLoop();
 
 % Solution
-sol = solver.getResults([],"Domain_1");
-time = printUtils.timeList;
-clearvars -except sol errorTol time ref
+records = solver.getResults();
+assert(numel(records) == numel(ref),'Expected five sedimentation results.');
 
 % Tolerance error between the results.
 errorTol = 1e-4;
 epsVal = 1e-12;
-for sim = 1:numel(sol)
-  numcell = numel(sol(sim).pressure);
+for sim = 1:numel(records)
+  sol = records(sim).value.Domain_1;
+  numcell = numel(sol.pressure);
 
   % Check if the growing is uniform
   assert(mod(numcell,4)==0,'The sedimentation was not uniform in the test.');
 
   % Check the same time.
-  anaVal = sol(sim).time;
+  anaVal = records(sim).time;
   anaRef = ref(sim).time;
-  assert( anaVal == anaRef, ['Simulation not at the same Time - ' ...
+  assert( abs(anaVal - anaRef) < 1e-10, ['Simulation not at the same Time - ' ...
     'Simulation Time - %s\n' ...
     'Expected   Time - %s\n'], anaVal, anaRef);  
 
   % Check the pressure result.
-  anaVal = sol(sim).pressure(1:4:end);
+  anaVal = sol.pressure(1:4:end);
   anaRef = ref(sim).press;  
   err = norm((anaVal-anaRef)./(anaRef + epsVal));
   assert( err < errorTol, ['Simulation at Time - %i \n' ...
     'Pressure Result   - %s\n' ...
     'Pressure Expected - %s\n' ...
-    'Error - %d\n'], sol(sim).time, mat2str(anaVal), mat2str(anaRef), err);  
+    'Error - %d\n'], records(sim).time, mat2str(anaVal), mat2str(anaRef), err);
 
   % Check the stress result.
-  anaVal = sol(sim).stress(1:4:end);
+  anaVal = sol.stress(1:4:end);
   anaRef = ref(sim).stress;
   err = norm((anaVal-anaRef)./(anaRef + epsVal));
   assert( err < errorTol, ['Simulation at Time - %i \n' ...
     'Stress Result   - %s\n' ...
     'Stress Expected - %s\n' ...
-    'Error - %d\n'], sol(sim).time, mat2str(anaVal), mat2str(anaRef), err);
+    'Error - %d\n'], records(sim).time, mat2str(anaVal), mat2str(anaRef), err);
 
   % Check the strain result.
-  anaVal = sol(sim).strain(1:4:end);
+  anaVal = sol.strain(1:4:end);
   anaRef = ref(sim).strain;
   err = norm((anaVal-anaRef)./(anaRef + epsVal));
   assert( err < errorTol, ['Simulation at Time - %i \n' ...
     'Strain Result   - %s\n' ...
     'Strain Expected - %s\n' ...
-    'Error - %d\n'], sol(sim).time, mat2str(anaVal), mat2str(anaRef), err);
+    'Error - %d\n'], records(sim).time, mat2str(anaVal), mat2str(anaRef), err);
 end
 
 s = readstruct("Output/Results.pvd","FileType","xml");
