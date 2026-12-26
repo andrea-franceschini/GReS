@@ -48,8 +48,12 @@ simParam = SimulationParameters('Start',0.,'End',30.1,'DtInit',1e-0,...
 % Create an object of the Materials class and read the materials file
 mat = Materials(fullfile(input_dir,'materials.xml'));
 
-% Create and set the print utility
-printUtils = OutState('outputFile','Output/Results','printTimes',[10.1,30]);
+% Write VTK output outside the recursively added GReS paths.
+outputDir = tempname;
+mkdir(outputDir);
+outputCleanup = onCleanup(@() rmdir(outputDir,'s'));
+outputFile = fullfile(outputDir,'Results');
+printUtils = OutState('outputFile',outputFile,'printTimes',[10.1,30]);
 
 % Create object handling construction of Jacobian and rhs of the model
 domain = Domain('materials',mat);
@@ -112,6 +116,6 @@ for sim = 1:numel(records)
     'Error - %d\n'], records(sim).time, mat2str(anaVal), mat2str(anaRef), err);
 end
 
-s = readstruct("Output/Results.pvd","FileType","xml");
+s = readstruct(outputFile + ".pvd","FileType","xml");
 v = s.Collection.DataSet;
 assert( length(v) == 5, 'Five results is expected for this Test!');
