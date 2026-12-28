@@ -122,7 +122,7 @@ for i = 1:numel(domains)
   domains(i).setState(stress{i},"stress");
 end
 
-outSim = OutState('outputFile',fullfile(outputDir,'grabenHorstPaper_new'),'printTimes',0:0.1:2.0,'solvePrintTimes',1);
+outSim = OutState('outputFile',fullfile(outputDir,'grabenHorst'),'printTimes',0:0.1:2.0,'solvePrintTimes',1);
 
 % define interfaces
 clear interfaces
