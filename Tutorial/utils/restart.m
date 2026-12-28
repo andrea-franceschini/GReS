@@ -18,7 +18,7 @@ bound.addBCEvent("pressureBC",'time',0.0,'value',100.0);
 domain = Domain('Boundaries',bound,'Materials',mat,'Grid',grid);
 domain.addPhysicsSolver("SinglePhaseFlowFVTPFA",'targetRegions',1);
 
-fileRestart = 'outputs/restart';
+fileRestart = fullfile(fileparts(mfilename('fullpath')),'outputs','restart.mat');
 printUtils = OutState('restart',struct('dt',2,'filename',fileRestart));
 
 solver = NonLinearImplicit('simulationparameters',simParam, ...

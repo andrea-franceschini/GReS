@@ -82,6 +82,9 @@ jobs:
           command: |
             try
                 initGReS;
+                if isunix && ~ismac
+                    setupGmsh('interactive', false);
+                end
                 compileAll;
             catch ME
                 disp(getReport(ME));
