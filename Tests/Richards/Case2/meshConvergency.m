@@ -22,6 +22,7 @@ for i=1:length(meshList)
 
     % Import mesh data into the Mesh object
     grid.importMesh(fileName);
+    grid.processGeometry();
 
     % Creating boundaries conditions.
     bound = Boundaries(grid,fullfile(input_dir,'boundaries.xml'));
@@ -31,7 +32,7 @@ for i=1:length(meshList)
     printUtils = OutState(fullfile(input_dir,'outputMeshConv.xml'));
 
     % Create object handling construction of Jacobian and rhs of the model
-    domain = Discretizer('Grid',grid,...
+    domain = Domain('Grid',grid,...
                          'Materials',mat,...
                          'Boundaries',bound);
 
@@ -44,7 +45,7 @@ for i=1:length(meshList)
 
     % Set and solve the simulation
     solver = NonLinearImplicit('simulationparameters',simParam,...
-                           'domains',domain,...
+                           'model',Model(domain),...
                            'output',printUtils);
     solver.simulationLoop();
 
@@ -54,8 +55,9 @@ for i=1:length(meshList)
     nodesP = find(abs(grid.cells.center(:,1)-numb) < tol & abs(grid.cells.center(:,2)-numb) < tol);
 
     result(i).height = grid.cells.center(nodesP,3);
-    result(i).pressure = printUtils.results(1).pressure(nodesP);
-    result(i).saturation = printUtils.results(1).saturation(nodesP);
+    sample = solver.getResults(1,"Domain_1");
+    result(i).pressure = sample.pressure(nodesP);
+    result(i).saturation = sample.saturation(nodesP);
 
     clearvars -except input_dir figures_dir model simParam mat result meshList i
 end

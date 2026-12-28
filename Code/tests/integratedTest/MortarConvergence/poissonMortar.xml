@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<struct>
+
+  <SimulationParameters
+    Start="0" End="1" DtInit="1" DtMax="1" DtMin="1"/>
+
+
+  <Domain>
+
+    <Geometry meshFile="Input/Mesh/meshes/domain_hexa_1.vtk"/>
+
+    <Gauss nGP="3"/>
+
+    <BoundaryConditions fileName="Input/poissonMortarBCs.xml"/>
+
+    <Solver> 
+      <Poisson />
+    </Solver>
+
+  </Domain>
+
+  <Interface masterDomain="1" masterSurface="1" slaveDomain="1" slaveSurface="3">
+    <Constraint>
+      <MortarContinuity variable="u" multiplierType="standard">
+        <quadrature type="SegmentBasedQuadrature" gaussOrder="6" />
+      </MortarContinuity>
+    </Constraint>
+  </Interface>
+
+</struct>

@@ -3,19 +3,13 @@ function [params] = getUserInput(obj,params,usrInput)
    input = [];
    
    % Unpack the fields and select the correct one
-   if ~isempty(obj.phys) && obj.phys == 0
+   if obj.phys == 0
       if isfield(usrInput,'Flow')
          input = usrInput.Flow;
-      end
-   elseif ~isempty(obj.phys) && obj.phys >= 1
-      if isfield(usrInput,'Mechanics')
-         input = usrInput.Mechanics;
       end
    else
       if isfield(usrInput,'Mechanics')
          input = usrInput.Mechanics;
-      elseif isfield(usrInput,'Flow')
-         input = usrInput.Flow;
       end
    end
    
@@ -24,7 +18,7 @@ function [params] = getUserInput(obj,params,usrInput)
       gresLog().log(3,'Using user defined values for preconditioner\n');
    
       % Lists of parameters blocked from XML configuration
-      blockedSmoother = {'nupre', 'nupost', 'nthread', 'method'};
+      blockedSmoother = {'nupre', 'nupost', 'nthread'};
       blockedProlong = {'np', 'itmax_Vol', 'tol_Vol', 'dist_min', 'dist_max', ...
          'maxcond', 'maxrownrm', 'eps_prol', 'updateCF', ...
          'patt_pow', 'patt_tau', 'nnzr_max', 'itmax_emin', ...

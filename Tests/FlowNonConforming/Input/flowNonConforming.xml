@@ -47,20 +47,12 @@
   </Domain>
 
   
-  <Interface>
-    <MeshTying
-               masterDomain = "1" masterSurface = "1"
-               slaveDomain = "2" slaveSurface = "1"
-               multiplierType = "dual">
-
-      <Quadrature
-                  type = "SegmentBasedQuadrature"
-                  nGP = "4"
-                  />
-
-    </MeshTying>
-
-
+  <Interface masterDomain="1" masterSurface="1" slaveDomain="2" slaveSurface="1">
+    <Constraint>
+      <MortarContinuity variable="pressure" multiplierType="standard">
+        <quadrature type="SegmentBasedQuadrature" gaussOrder="4" />
+      </MortarContinuity>
+    </Constraint>
   </Interface>
 
 </Problem>

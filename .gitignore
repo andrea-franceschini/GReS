@@ -65,6 +65,10 @@ Tests/**/*.log
 # Compiler  builds
 /ThirdPartLibs/*/build
 
+# Local Gmsh SDK and installer staging files
+/ThirdPartyLibs/Gmsh/gmsh-*-sdk/
+/ThirdPartyLibs/Gmsh/*.download/
+
 # Shared file system files
 *.nfs*
 
@@ -78,3 +82,7 @@ Tests/**/*.log
 
 # Other types
 *.dat
+
+# Reference inputs for automated tests
+!/Code/tests/**/*.dat
+!/Code/tests/**/*.mat

@@ -44,7 +44,7 @@ classdef CheckTests < matlab.unittest.TestCase
       cd("DeepAquifer/");
       run('runDeepAquifer.m');
       % checking only if 3 outputs is being generated
-      % testCase.verifyEqual(length(domain.outstate.results),6);
+      % testCase.verifyEqual(numel(solver.getResults()),6);
       % testCase.verifyEqual(domain.outstate.timeList,[1; 4; 8]);
     end
 
@@ -52,7 +52,7 @@ classdef CheckTests < matlab.unittest.TestCase
       cd("MandelBiot/");
       run('runMandelBiot.m');
       % checking only if 5 outputs is being generated
-      % testCase.verifyEqual(length(domain.outstate.results),5);
+      % testCase.verifyEqual(numel(solver.getResults()),5);
       % testCase.verifyEqual(domain.outstate.timeList',[0.0500; 0.2500; 1; 2.5000; 5]);
     end
 
@@ -60,7 +60,7 @@ classdef CheckTests < matlab.unittest.TestCase
       cd("Richards/Case1/");
       run('runRichardCase1.m');
       % checking only if 3 outputs is being generated
-      testCase.verifyEqual(length(domain.outstate.results),3);
+      testCase.verifyEqual(numel(solver.getResults()),3);
       testCase.verifyEqual(domain.outstate.timeList',[10; 50; 100]);
     end
 
@@ -68,7 +68,7 @@ classdef CheckTests < matlab.unittest.TestCase
       cd("Richards/Case2/");
       run('runRichardCase2.m');
       % checking only if 4 outputs is being generated
-      testCase.verifyEqual(length(domain.outstate.results),4);
+      testCase.verifyEqual(numel(solver.getResults()),4);
       testCase.verifyEqual(domain.outstate.timeList',[51840; 77760; 129600; 259200]);
     end
 
@@ -76,7 +76,7 @@ classdef CheckTests < matlab.unittest.TestCase
       cd("TerzaghiBiot/");
       run('runTerzaghi.m');
       % checking only if 6 outputs is being generated
-      % testCase.verifyEqual(length(domain.outstate.results),6);
+      % testCase.verifyEqual(numel(solver.getResults()),6);
       % testCase.verifyEqual(domain.outstate.timeList,[15; 30; 60; 90; 120; 180]);
     end
 
@@ -84,7 +84,7 @@ classdef CheckTests < matlab.unittest.TestCase
       cd("FluxBarrier/");
       run('runFluxBarrier.m');
       % checking only if 2 outputs is being generated
-      % testCase.verifyEqual(length(domain.outstate.results),1);
+      % testCase.verifyEqual(numel(solver.getResults()),1);
       % testCase.verifyEqual(domain.outstate.timeList,10);
     end
 
