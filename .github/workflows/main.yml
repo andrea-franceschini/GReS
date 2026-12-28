@@ -112,7 +112,7 @@ jobs:
           command: |
             try
                 initGReS(0);
-                run("Code/integratedTest/runIntegratedTests.m");
+                runIntegratedTests;
             catch ME
                 disp(getReport(ME));
                 exit(1); % Mark job as failed
@@ -128,16 +128,7 @@ jobs:
           command: |
             try
                 [~] = evalc('initGReS(0);');
-                [~] = evalc('run(fullfile(gres_root(), "Tutorial/firstSteps/firstSteps.mlx"));');
-                cd(fullfile(gres_root(), "Tutorial/firstSteps"));
-                [~] = evalc('run("runFirstSteps.m");');
-                [~] = evalc('run(fullfile(gres_root(), "Tutorial/grid/grid.mlx"));');
-                [~] = evalc('run(fullfile(gres_root(), "Tutorial/terzaghiPoroelasticity/terzaghi.mlx"));');
-                [~] = evalc('run(fullfile(gres_root(), "Tutorial/richardsUnsaturatedFlow/richards.mlx"));');
-                [~] = evalc('run(fullfile(gres_root(), "Tutorial/stepBystepSimulation/stepByStep.mlx"));');
-                [~] = evalc('run(fullfile(gres_root(), "Tutorial/sedimentation/sedimentation.mlx"));');
-                cd(fullfile(gres_root(), "Tutorial/utils"));
-                [~] = evalc('run("restart.m");');
+                runTutorials;
             catch ME
                 disp(getReport(ME));
                 exit(1); % Mark job as failed

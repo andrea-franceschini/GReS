@@ -4,8 +4,8 @@
 <Problem>
 
   <Geometry>
-    <StructuredMesh NX="20" NY="20" NZ="10"
-                    LX="20,100" LY="0,100" LZ="0,10"/>
+    <StructuredMesh NX="12" NY="12" NZ="1,4,1"
+                    LX="20,100" LY="0,100" LZ="0,3,7,10"/>
   </Geometry>
 
   <Materials fileName = "Input/materials.xml" />

@@ -6,7 +6,7 @@
 
   <SimulationParameters
                         Start="0.0"
-                        End ="1.0"
+                        End ="0.5"
                         DtInit=".1"
                         DtMin ="1e-5"
                         DtMax =".25"

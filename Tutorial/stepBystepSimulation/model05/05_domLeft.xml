@@ -4,7 +4,7 @@
 <Problem>
 
     <Geometry>
-      <StructuredMesh NX="3" NY="6" NZ="4"
+      <StructuredMesh NX="4" NY="5" NZ="4"
                       LX="0,20" LY="0,100" LZ="0,10"/>
     </Geometry>
 
