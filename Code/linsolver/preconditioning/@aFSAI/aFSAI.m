@@ -18,48 +18,18 @@ classdef aFSAI < preconditioner
       % Preconditioner
       Prec = []
       
-      % Symmetry of the matrix on which the preconditioner has been
-      % computed
-      PrecSym = true
-      
       % Params
       param
       maxThreads
       nstep = 10
       step_size = 1
       epsilon = 1e-5
-
-      % Physics
-      phys = []
-
-      % Generalsolver
-      generalsolver = []
    end
 
    methods (Access = public)
 
       % Function to compute the preconditioner
       [A] = Compute(obj,A,sym,varargin)
-
-      % Getter for the function handle to apply the left preconditioner
-      function x = ApplyLeft(obj,b,varargin)
-         if nargin < 2
-            error('Not enough arguments for FSAI apply Left');
-         end
-
-         % FSAI application
-         x = obj.Prec.omega*obj.Prec.right*(obj.Prec.left*b);  
-      end
-
-      % Getter for the function handle to apply the right preconditioner
-      function x = ApplyRight(obj,b,varargin)
-         if nargin < 2
-            error('Not enough arguments for FSAI apply Right');
-         end
-
-         x = b;
-      end
-         
 
       % Constructor Function
       function obj = aFSAI(debugflag,paramIn)
@@ -84,6 +54,20 @@ classdef aFSAI < preconditioner
          if nargin > 1 && ~isempty(paramIn)
             obj.param = readInput(obj.param,paramIn);
          end
+      end
+   end
+
+   methods (Access = private)
+
+      % Apply the left preconditioner
+      function x = ApplyLeft(obj, b, varargin)
+         % FSAI application
+         x = obj.Prec.omega*obj.Prec.right*(obj.Prec.left*b);
+      end
+
+      % Apply the right preconditioner
+      function x = ApplyRight(~, b, varargin)
+         x = b;
       end
    end
 end

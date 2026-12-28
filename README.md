@@ -54,7 +54,7 @@ Once the initialization and compilation are complete, GReS is ready to run simul
 
 ## Tutorials and examples
 
-To help new users get familiar with GReS, the `Tutorial` directory provides a step-by-step guide covering the main features of the simulator, from setting up a simulation to running it and visualizing the results.
+The [Quick Start tutorial](Tutorial/quickStart.mlx) links to guides on setting up simulations, running them, and visualizing the results. Open it in MATLAB after running `initGReS`.
 
 The `Tests` directory contains a collection of numerical experiments illustrating different capabilities and applications of GReS.
 These examples can also serve as a starting point for developing new simulations.

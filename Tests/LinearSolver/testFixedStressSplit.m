@@ -29,7 +29,7 @@
 %   Row 2 = fixed-stress split, Row 3 = fixed-stress iterative.
 % - The script relies on framework classes/functions: readInput,
 %   SimulationParameters, Materials, structuredMesh, Elements, Faces,
-%   Boundaries, OutState, Discretizer, applyMandelIC, NonLinearImplicit,
+%   Boundaries, OutState, Domain, applyMandelIC, NonLinearImplicit,
 %   FixedStressSplit, and their documented properties (e.g. aTimeComp,
 %   aTimeSolve).
 %
@@ -67,12 +67,13 @@ linsolverTime = zeros(4,length(nn));
 totSimTime = zeros(4,length(nn));
 for i = 1:length(nn)
    gridd = structuredMesh(nn(i),nn(i),nn(i),[0 100],[0 100],[0 10]);
+   gridd.processGeometry();
 
    bound = Boundaries(gridd,params.BoundaryConditions);
 
    printUtils = OutState(params.Output);
 
-   domain = Discretizer('Boundaries',bound,...
+   domain = Domain('Boundaries',bound,...
                         'Materials',mat,...
                         'Grid',gridd);
    domain.addPhysicsSolvers(params.Solver);
@@ -81,8 +82,8 @@ for i = 1:length(nn)
    state = applyMandelIC(domain.state,mat,gridd,F);
 
    % Solve the fully coupled Mandel Biot problem with matlab
-   solver = NonLinearImplicit('simulationparameters',simParam,...
-                              'domains',domain,...
+   solver = BenchmarkNonLinearImplicit('simulationparameters',simParam,...
+                              'model',Model(domain),...
                               'output',printUtils);
    t0 = tic;
    solver.simulationLoop();
@@ -107,12 +108,13 @@ mat = Materials(params.Materials);
 
 for i = 1:length(nn)
    gridd = structuredMesh(nn(i),nn(i),nn(i),[0 100],[0 100],[0 10]);
+   gridd.processGeometry();
 
    bound = Boundaries(gridd,params.BoundaryConditions);
 
    printUtils = OutState(params.Output);
 
-   domain = Discretizer('Boundaries',bound,...
+   domain = Domain('Boundaries',bound,...
                         'Materials',mat,...
                         'Grid',gridd);
    domain.addPhysicsSolvers(params.Solver);
@@ -121,8 +123,8 @@ for i = 1:length(nn)
    state = applyMandelIC(domain.state,mat,gridd,F);
 
    % Solve the fully coupled Mandel Biot problem with matlab
-   solver = NonLinearImplicit('simulationparameters',simParam,...
-                              'domains',domain,...
+   solver = BenchmarkNonLinearImplicit('simulationparameters',simParam,...
+                              'model',Model(domain),...
                               'output',printUtils);
    t0 = tic;
    solver.simulationLoop();
@@ -152,13 +154,14 @@ mat = Materials(params.Materials);
 % Number of nodes for one dimension
 for i = 1:length(nn)
    gridd = structuredMesh(nn(i),nn(i),nn(i),[0 100],[0 100],[0 10]);
+   gridd.processGeometry();
 
 
    bound = Boundaries(gridd,params.BoundaryConditions);
 
    printUtils = OutState(params.Output);
 
-   domain = Discretizer('Boundaries',bound,...
+   domain = Domain('Boundaries',bound,...
                         'Materials',mat,...
                         'Grid',gridd);
    domain.addPhysicsSolvers(params.Solver);
@@ -168,7 +171,7 @@ for i = 1:length(nn)
 
    % Solve the Mandel Biot problem with matlab using the fixed stress split algorithm
    solver = FixedStressSplit('simulationparameters',simParam,...
-                              'domains',domain,...
+                              'model',Model(domain),...
                               'maxiterations',30,...
                               'output',printUtils);
    t0 = tic;
@@ -199,13 +202,14 @@ mat = Materials(params.Materials);
 
 for i = 1:length(nn)
    gridd = structuredMesh(nn(i),nn(i),nn(i),[0 100],[0 100],[0 10]);
+   gridd.processGeometry();
 
 
    bound = Boundaries(gridd,params.BoundaryConditions);
 
    printUtils = OutState(params.Output);
 
-   domain = Discretizer('Boundaries',bound,...
+   domain = Domain('Boundaries',bound,...
                         'Materials',mat,...
                         'Grid',gridd);
    domain.addPhysicsSolvers(params.Solver);
@@ -216,7 +220,7 @@ for i = 1:length(nn)
    % Solve the Mandel Biot problem with the preconditioned iterative solver 
    % using the fixed stress split algorithm
    solver = FixedStressSplit('simulationparameters',simParam,...
-                              'domains',domain,...
+                              'model',Model(domain),...
                               'maxiterations',30,...
                               'output',printUtils);
    t0 = tic;

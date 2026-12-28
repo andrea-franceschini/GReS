@@ -112,7 +112,11 @@ classdef (Abstract) FiniteElementType < handle
 
 
     function coords = getElementCoords(obj,id)
-      nodes = obj.grid.getSurfNodes(id);
+      nodes = obj.grid.getCellNodes(id);
+      if isscalar(id)
+        nodes = nodes(:).';
+      end
+      nodes = nodes(:,1:obj.nNode);
       coords = obj.grid.coordinates(nodes,:);
     end
 
@@ -127,10 +131,10 @@ classdef (Abstract) FiniteElementType < handle
 
 
     function setStrainMatrixIndex(obj)
-      obj.indB = Poromechanics.setStrainMatIndex(obj.nNode);
+      obj.indB = SolidMechanics.setStrainMatIndex(obj.nNode);
       % bubbles
       n = obj.nFace*obj.GaussPts.nNode;
-      obj.indBbubble = Poromechanics.setStrainMatIndex(n);
+      obj.indBbubble = SolidMechanics.setStrainMatIndex(n);
     end
 
 

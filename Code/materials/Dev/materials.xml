@@ -19,8 +19,8 @@
 
       <Curves
               type = "tabular"
-              relativePermeabilityPath = "Code/integratedTest/Richards/Input/Materials/krCurve_2000.dat"
-              capillaryCurvePath = "Code/integratedTest/Richards/Input/Materials/pcCurve_2000.dat"
+              relativePermeabilityPath = "Code/tests/integratedTest/Richards/Input/Materials/krCurve_2000.dat"
+              capillaryCurvePath = "Code/tests/integratedTest/Richards/Input/Materials/pcCurve_2000.dat"
               />
 
       <!-- porosity (Adimensional, between 0 and 1),
@@ -34,8 +34,8 @@ beta = "3.416e-04"
 />
 <Preset soilName = "Sand" />
 <Tabular
-relativePermeabilityPath = "Code/integratedTest/Richards/Materials/krCurve_2000.dat"
-capillaryCurvePath = "Code/integratedTest/Richards/Materials/pcCurve_2000.dat"
+relativePermeabilityPath = "Code/tests/integratedTest/Richards/Input/Materials/krCurve_2000.dat"
+capillaryCurvePath = "Code/tests/integratedTest/Richards/Input/Materials/pcCurve_2000.dat"
 />
 -->
     </PorousRock>

@@ -26,22 +26,22 @@ matR = Materials(fullfile(scriptDir, 'Input', 'materials.xml'));
 
 
 % Create object handling construction of Jacobian and rhs of the model
-domainL = Discretizer('boundaries',bcL,...
+domainL = Domain('boundaries',bcL,...
                       'materials',matL,...
                       'grid',gridL);
 
-domainR = Discretizer('boundaries',bcR,...
+domainR = Domain('boundaries',bcR,...
                       'materials',matR,...
                       'grid',gridR);
 
-domainL.addPhysicsSolver('Poromechanics');
-domainR.addPhysicsSolver('Poromechanics');
+domainL.addPhysicsSolver('SolidMechanics');
+domainR.addPhysicsSolver('SolidMechanics');
 
 domains = [domainL; domainR];
 
 % build the mortar interface with xml input
-interfaces = InterfaceSolver.addInterfaces(domains,params.Interface);
-
+interfaces = Interface(domains);
+interfaces.addConstraint("SolidMechanicsContact",params.Interface.SolidMechanicsContact);
 
 %apply initial compression to the model
 iniStressL = getState(domainL,"stress");
@@ -59,8 +59,7 @@ setState(domainR,iniStressR,"stress");
 
 
 solver = NonLinearImplicit('simulationparameters',simParam,...
-                           'domains',domains,...
-                           'interface',interfaces);
+                           'model',Model(domains,interfaces));
 solver.simulationLoop();
 
 
