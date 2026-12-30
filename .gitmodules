@@ -4,4 +4,4 @@
    ignore = untracked
 [submodule "ThirdPartyLibs/ChronosLab"]
 	path = ThirdPartyLibs/ChronosLab
-	url = https://github.com/mattia-lupi/ChronosLab.git
+	url = https://github.com/M3Eweb/ChronosLab.git
