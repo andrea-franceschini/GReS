@@ -65,7 +65,7 @@ f.isBoundary = ~internal;
 if grid.nDim == 1
   f.center = grid.coordinates(faceNodes(:,1),:);
   f.area = ones(nFaces,1);
-  cellNodes = grid.getCellNodes(neighbors(:,1));
+  cellNodes = grid.getSegmentEndpoints(neighbors(:,1));
   tangent = grid.coordinates(cellNodes(:,2),:) - grid.coordinates(cellNodes(:,1),:);
   f.normal = tangent ./ vecnorm(tangent,2,2);
   atFirstNode = faceNodes(:,1) == cellNodes(:,1);
@@ -113,6 +113,9 @@ else
     nodes = nodes(:,1:s.numVerts(ids(1)));
     if vtkId == VTKType.Quad9
       nodes = nodes(:,1:4);
+    elseif vtkId == VTKType.QuadraticEdge
+      % The corner nodes identify the face. Keep the midpoint on the surface.
+      nodes = nodes(:,1:2);
     end
     keys(ids,1:size(nodes,2)) = sort(nodes,2);
   end
@@ -129,7 +132,7 @@ end
 
 function faces = localFaceDefs(vtkId)
 switch double(vtkId)
-  case 3
+  case {3,21}
     faces = [1;2];
   case 5
     faces = [1 2; 2 3; 3 1];

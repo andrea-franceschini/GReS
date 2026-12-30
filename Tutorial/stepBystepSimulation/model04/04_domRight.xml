@@ -10,9 +10,9 @@
 
 
   <Solver>
-    <BiotFullyCoupled>
+    <BiotPoromechanics>
       <Flow targetRegions="1"/>
-    </BiotFullyCoupled>
+    </BiotPoromechanics>
   </Solver>
 
 </Problem>

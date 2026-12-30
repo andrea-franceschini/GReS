@@ -46,6 +46,6 @@
 
 
     <Solver>
-      <Poromechanics/>
+      <SolidMechanics/>
     </Solver>
 </Problem>

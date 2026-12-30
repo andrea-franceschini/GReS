@@ -23,6 +23,9 @@ function importMesh(grid, fileName)
 %                8-node hexahedra   (VTKType = 12)
 %                27-node hexahedra  (VTKType = 29)
 %
+%   1D boundaries: 2-node segments (VTKType = 3)
+%                  3-node quadratic edges (VTKType = 21)
+%
 %   2D surfaces: 3-node triangles        (VTKType = 5)
 %                4-node quadrilaterals   (VTKType = 9)
 %                9-node quadrilaterlas   (VTKTYPE = 28)
@@ -143,7 +146,7 @@ end
 function elems = gmshToVTK(elems)
 % GMSHTOVTK  Convert GMSH element table to VTK-compatible format.
 %
-%   elems = GMSHTOVTK(obj, elems) remaps GMSH element type IDs to their
+%   elems = GMSHTOVTK(elems) remaps GMSH element type IDs to their
 %   VTK equivalents so that the unified importMesh storage block can
 %   process both VTK and GMSH meshes identically.
 %
@@ -151,15 +154,17 @@ function elems = gmshToVTK(elems)
 %   The output 'elems' matrix uses VTK type IDs in column 1.
 %
 %   GMSH-to-VTK type mapping:
+%     GMSH  1 → VTK  3  (2-node segment)
+%     GMSH  8 → VTK 21  (3-node quadratic segment)
 %     GMSH  2 → VTK  5  (3-node triangle)
 %     GMSH  3 → VTK  9  (4-node quadrilateral)
 %     GMSH  4 → VTK 10  (4-node tetrahedron)
 %     GMSH  5 → VTK 12  (8-node hexahedron)
-%     GMSH 10 → VTK 28  (9-node quad → stored as 4-node quad)
-%     GMSH 12 → VTK 29  (27-node hex → stored as 8-node hex)
+%     GMSH 10 → VTK 28  (9-node quad)
+%     GMSH 12 → VTK 29  (27-node hex)
 
-gmshIDs = [1, 2, 3, 4, 10, 5, 12];
-vtkIDs  = [3, 5,  9, 10,   28, 12,  29];
+gmshIDs = [1, 2, 3,  4,  5,  8, 10, 12];
+vtkIDs  = [3, 5, 9, 10, 12, 21, 28, 29];
 
 newCol = elems(:,1);
 for k = 1:length(gmshIDs)

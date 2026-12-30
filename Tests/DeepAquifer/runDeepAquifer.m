@@ -68,7 +68,7 @@ if true
   figure('Position', [100, 100, 700, 700])
 
   flowSolver = getPhysicsSolver(domain,...
-    "BiotFullyCoupled").getFlowScheme();
+    "BiotPoromechanics").getFlowScheme();
   switch flowSolver
     case "FEM"
       pressPlot = pressure(vertNod(indNod),:);

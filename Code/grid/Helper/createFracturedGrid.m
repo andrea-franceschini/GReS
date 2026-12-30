@@ -1,33 +1,34 @@
 function [matrix, fractureGrids] = createFracturedGrid(bounds, fractures, varargin)
+
 %CREATEFRACTUREDGRID Split a box mesh along planar fractures.
-%   The first argument is [xmin xmax; ymin ymax; zmin zmax] or a 3D
-%   Cartesian hexahedral grid from structuredMesh. Each entry of fractures is
-%   an ordered N-by-3 perimeter or a struct with center, normal and extents.
-%   A single perimeter or a struct array can also be passed directly.
-%   extents contains the two full side lengths of a centered rectangle.
-%   Its first axis is the least aligned Cartesian axis projected onto the
-%   plane (ties use x, then y, then z). Its second axis is normal cross first.
-%   matrixMeshSize is the target away from fractures, including the outer
-%   boundary. fractureMeshSize is the target near the fractures. If only
-%   one is set, it applies everywhere. Omit both for Gmsh defaults.
-%   The legacy meshSize option sets one global size.
-%   transitionFactor (default 2) multiplies the size difference to set the
-%   width of the grading region. Larger values give a more gradual change.
-%   fractureGrids{k}.cells.matrixFaces has two matrix.faces indices per
-%   fracture cell. The first face normal follows the perimeter winding or input
-%   normal, and the second face normal points in the opposite direction.
-%   structured=true builds a Cartesian grid with coordinate-aligned
-%   fracture planes and perimeters, using the smaller supplied mesh size
-%   throughout. transitionFactor applies only to unstructured grids.
-%   A supplied host automatically uses structured meshing and retains its
-%   cell layout and tags. Interior coordinate layers move to fit the fracture
-%   planes and perimeters, while the outer box and the input grid stay fixed.
-%   Each required coordinate needs a distinct nearest interior host layer.
-%   maxNodeShift limits total displacement per node (default Inf, 0 for
-%   exact matching). Mesh size options apply only when building a new host.
-%   Matrix nodes are shared across intact faces, including internal fracture
-%   fronts. Separate rock sectors at fracture interiors and crossings use
-%   coincident node copies.
+%   [MATRIX,FRACTUREGRIDS] = CREATEFRACTUREDGRID(BOUNDS,FRACTURES) meshes
+%   [xmin xmax; ymin ymax; zmin zmax] with Gmsh. Specify fractures as
+%   ordered N-by-3 perimeters or structs with center, normal, and extents.
+%   Pass a single perimeter, a struct array, or a cell array of
+%   definitions. Rectangle extents are full side lengths.
+%
+%   [...] = CREATEFRACTUREDGRID(...,'Name',Value) sets mesh options:
+%     matrixMeshSize    Target size away from fractures, including the
+%     boundary. fractureMeshSize  Target size near fractures. meshSize
+%     Legacy global size, used alone. transitionFactor  Size difference
+%     multiplier for grading width (default 2,
+%                       unstructured only).
+%     structured        Use a Cartesian mesh for axis-aligned fractures,
+%     with
+%                       the smaller specified mesh size.
+%   A single size applies throughout. Omit sizes for Gmsh defaults.
+%
+%   [...] = CREATEFRACTUREDGRID(HOST,FRACTURES) fits a fracture in a 3-D
+%   structuredMesh HOST grid, preserving the box, cell layout, and tags.
+%   Nodes can be displaced to fit the fracture. Use 'maxNodeShift' to limit
+%   displacement per node (default Inf, 0 for exact matching). Set the mesh
+%   spacing when building HOST.
+%
+%   FRACTUREGRIDS{k}.cells.matrixFaces gives two matrix face indices per
+%   fracture cell. The first face normal follows the input normal or
+%   winding.
+%
+%   See also structuredMesh.
 
 
 % Separate the supplied-host path from the paths that generate a new mesh.

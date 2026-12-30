@@ -1,18 +1,18 @@
 classdef Grid < handle
 
   properties (SetAccess = public, GetAccess = public)
-    
-    nCoord = 0  % Number of coordinate columns
-    nDim = 0    % Topological dimension. 
 
-    cells = struct('connectivity',[]); 
+    nCoord = 0  % Number of coordinate columns
+    nDim = 0    % Topological dimension.
+
+    cells = struct('connectivity',[]);
     surfaces = struct('connectivity',[]);    % Tagged boundary entities
-    faces 
+    faces
 
 
     nNodes = 0
     coordinates
-   
+
   end
 
   properties (GetAccess = private, SetAccess = private)
@@ -144,7 +144,7 @@ classdef Grid < handle
       tmpGrid.coordinates = obj.coordinates;
       tmpGrid.nDim = obj.nDim;
 
-      
+
 
       s.connectivity = getRows(f.connectivity,faceIds);
       s.num          = numel(faceIds);
@@ -252,7 +252,7 @@ classdef Grid < handle
     %    else
     %       obj.surfaceTag = [obj.surfaceTag; id*ones(size(surf,1),1)];
     %    end
-    % 
+    %
     %    if isempty(obj.nSurfaceTag)
     %       obj.nSurfaceTag = 1;
     %    else
@@ -262,8 +262,8 @@ classdef Grid < handle
     %    obj.surfaceVTKType(obj.surfaceNumVerts == 3) = 5;
     %    obj.surfaceVTKType(obj.surfaceNumVerts == 4) = 9;
     % end
-    % 
-    % 
+    %
+    %
     % function msh = getQuad4mesh(obj)
     %     assert(obj.cartGrid,'This method is valid only for Cartesian grids');
     %     msh = Grid();
@@ -313,6 +313,18 @@ classdef Grid < handle
 
     end
 
+    function nodes = getSegmentEndpoints(obj,ids)
+      conn = obj.cells.connectivity;
+      if isa(conn,'ArrayOfArrays')
+        [data,ptr] = conn.getData();
+        start = ptr(ids(:));
+        nodes = [data(start),data(start+1)];
+      else
+        nodes = conn(ids,1:2);
+      end
+    end
+
+
     function nodes = getSurfNodes(obj,id)
       % return a matrix of size nCells x nNode
       % expect that the input id refer to surfaces of the same type
@@ -322,7 +334,7 @@ classdef Grid < handle
         id = 1:obj.surfaces.num;
       end
 
-       nodes = getRowsMatrix(obj.surfaces.connectivity,id);
+      nodes = getRowsMatrix(obj.surfaces.connectivity,id);
 
     end
 
@@ -349,24 +361,67 @@ classdef Grid < handle
     function out = isGeometryProcessed(obj)
 
       out = obj.isProcessed;
-      
+
     end
 
 
-    function gridDiff = gridDifference(obj,gridMinus,varargin)
-      % return gridA with removed cells within gridB
-      if nargin > 2
-        inflation = varargin{1};
-      else
+    function gridDiff = gridDifference(obj, gridMinus, inflation, overlapTol)
+      % Remove whole cells from obj using gridMinus as the cutter.
+      % inflation controls the candidate search.
+      % A positive overlapTol filters candidates using uninflated bounds
+      % projected onto unit directions. Its units are those of the coordinates.
+      if nargin < 3
         inflation = 0.025;
       end
-      cs = ContactSearching(gridMinus.coordinates,obj.coordinates,...
-        gridMinus.cells.connectivity,obj.cells.connectivity,'scale',inflation);
+      if nargin < 4
+        overlapTol = 0;
+      end
+      validateattributes(overlapTol, {'numeric'}, ...
+        {'real', 'finite', 'scalar', 'nonnegative'});
+
+      cs = ContactSearching(gridMinus.coordinates, obj.coordinates, ...
+        gridMinus.cells.connectivity, obj.cells.connectivity, 'scale', inflation);
       conn = cs.getElementConnectivity();
 
-      cellOut = ~any(conn,1);
+      if overlapTol == 0
+        gridDiff = getCellGrid(obj, ~any(conn, 1));
+        return
+      end
 
-      gridDiff = getCellGrid(obj,cellOut);
+      % Use the same projection directions as BBTree, scaled to unit length.
+      if size(obj.coordinates, 2) == 2
+        directions = [1 0 -1 1;
+          0 1  1 1];
+      else
+        directions = [1 0 0 1 1 0  1  1  0;
+          0 1 0 1 0 1 -1  0  1;
+          0 0 1 0 1 1  0 -1 -1];
+      end
+      directions = directions ./ vecnorm(directions, 2, 1);
+
+      cutterProjections = gridMinus.coordinates * directions;
+      burdenProjections = obj.coordinates * directions;
+
+      [cutterCells, burdenCells] = find(conn);
+      removeCell = false(1, obj.cells.num);
+
+      for k = 1:numel(burdenCells)
+        burdenCell = burdenCells(k);
+        if removeCell(burdenCell)
+          continue
+        end
+
+        cutterNodes = gridMinus.getCellNodes(cutterCells(k));
+        burdenNodes = obj.getCellNodes(burdenCell);
+        cutter = cutterProjections(cutterNodes, :);
+        burden = burdenProjections(burdenNodes, :);
+
+        overlap = min(max(cutter, [], 1), max(burden, [], 1)) ...
+          - max(min(cutter, [], 1), min(burden, [], 1));
+        removeCell(burdenCell) = all(overlap > overlapTol);
+      end
+
+      gridDiff = getCellGrid(obj, ~removeCell);
     end
 
 
@@ -407,7 +462,7 @@ classdef Grid < handle
       % return the nodal incidence of a subset of source entities
       % list is an array of array with numel(entId) subarrays
       % infl is the influence value for each node in each cell
-      % if fl == "interp", the influence is interpolative 
+      % if fl == "interp", the influence is interpolative
 
       % process by vtk type
       switch srcEnt
@@ -433,7 +488,7 @@ classdef Grid < handle
       for i = 1:length(vtkTypes)
         vtkId = vtkTypes(i);
 
-        if vtkId ~= VTKType.Line
+        if ~ismember(vtkId,VTKType.types1D)
           elem = FiniteElementType.create(vtkId,obj);
         end
         elIds = find(mesh.VTKType == vtkId);
@@ -458,8 +513,18 @@ classdef Grid < handle
         for j = 1:length(elIds)
           % nodes = topol(j,:);
           % coord = coords(nodes,:);
-          if vtkId == VTKType.Line
-            infEl = repmat(mesh.area(elIds(j))/2,2,1);
+          if ismember(vtkId,VTKType.types1D)
+            if srcEnt == entityField.cell
+              lengthEl = mesh.volume(elIds(j));
+            else
+              lengthEl = mesh.area(elIds(j));
+            end
+            if vtkId == VTKType.QuadraticEdge
+              % Integrated quadratic basis on a straight segment.
+              infEl = lengthEl*[1;1;4]/6;
+            else
+              infEl = repmat(lengthEl/2,2,1);
+            end
           elseif srcEnt == entityField.surface
             infEl = elem.getNodeInfluence(coords(topol(j,1:elem.nNode),:));
           else

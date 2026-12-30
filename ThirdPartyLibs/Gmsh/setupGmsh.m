@@ -1,10 +1,13 @@
 function setupGmsh(varargin)
 %SETUPGMSH Install the optional, pinned Gmsh SDK for this MATLAB platform.
 %   setupGmsh('force', true) downloads and replaces an existing installation.
+%   setupGmsh('interactive', false) installs without prompting.
 parser = inputParser;
 parser.FunctionName = mfilename;
 addParameter(parser, 'force', false, ...
   @(value) isscalar(value) && (islogical(value) || isnumeric(value)));
+addParameter(parser, 'interactive', true, ...
+  @(value) islogical(value) && isscalar(value));
 parse(parser, varargin{:});
 
 [sdk, ready] = gmshSdk();
@@ -16,7 +19,7 @@ if ready && ~logical(parser.Results.force)
   return
 end
 
-while true
+while parser.Results.interactive
   answer = strtrim(input(sprintf('Download %s? [y/n] ', sdk.name), 's'));
   if strcmpi(answer, 'n')
     return

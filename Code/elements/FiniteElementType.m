@@ -131,10 +131,10 @@ classdef (Abstract) FiniteElementType < handle
 
 
     function setStrainMatrixIndex(obj)
-      obj.indB = Poromechanics.setStrainMatIndex(obj.nNode);
+      obj.indB = SolidMechanics.setStrainMatIndex(obj.nNode);
       % bubbles
       n = obj.nFace*obj.GaussPts.nNode;
-      obj.indBbubble = Poromechanics.setStrainMatIndex(n);
+      obj.indBbubble = SolidMechanics.setStrainMatIndex(n);
     end
 
 

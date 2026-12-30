@@ -50,7 +50,7 @@ domain = Domain('Boundaries',bound,...
 
 solverIn.(solverName) = [];
 
-domain.addPhysicsSolver('BiotFullyCoupled')
+domain.addPhysicsSolver('BiotPoromechanics')
 
 % In this version of the code, the user can assign initial conditions only
 % manually, by directly modifying the entries of the state structure. 

@@ -4,7 +4,8 @@ classdef VTKType < uint8
 
   enumeration
     Vertex (1)
-    Line (3)
+    Line (3)          % 2 node segment
+    QuadraticEdge (21) % 3 node segment
     Tri (5)           % 3 node triangle
     Polygon (7)       % n-node polygon
     Quad  (9)         % 4 node quadrilateral
@@ -29,6 +30,7 @@ classdef VTKType < uint8
     % 12  VTK_HEXAHEDRON
     % 13  VTK_WEDGE
     % 14  VTK_PYRAMID
+    % 21  VTK_QUADRATIC_EDGE
     % 28  VTK_BIQUADRATIC_QUAD
     % 29  VTK_TRIQUADRATIC_HEXAHEDRON
   end
@@ -101,7 +103,7 @@ classdef VTKType < uint8
     end
 
     function t1d = types1D()
-      t1d = 3;
+      t1d = [3,21];
     end
 
   end

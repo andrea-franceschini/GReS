@@ -32,7 +32,7 @@ nDim = grid.nDim;
 nCoord = size(coords,2);
 
 if nDim == 1
-  nodes = reshape(grid.getCellNodes(),[],2);
+  nodes = grid.getSegmentEndpoints(1:nC);
   p1 = coords(nodes(:,1),:);
   p2 = coords(nodes(:,2),:);
   volumes = vecnorm(p2 - p1,2,2);

@@ -45,7 +45,7 @@ domain = Domain('boundaries',bound,...
                      'materials',mat,...
                      'grid',grid);
 
-domain.addPhysicsSolver("BiotFullyCoupled","SinglePhaseFlowFEM",[]);
+domain.addPhysicsSolver("BiotPoromechanics","SinglePhaseFlowFEM",[]);
 
 
 % In this version of the code, the user can assign initial conditions only
@@ -89,7 +89,7 @@ if true
 
 
   % elem vector containing elements centroid along vertical axis
-  flowscheme = getPhysicsSolver(domain,"BiotFullyCoupled").getFlowScheme();
+  flowscheme = getPhysicsSolver(domain,"BiotPoromechanics").getFlowScheme();
   if strcmp(flowscheme,"FEM")
     nodesP = nodesU;
   else

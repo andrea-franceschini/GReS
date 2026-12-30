@@ -47,8 +47,8 @@ domainR = Domain('boundaries',bcR,...
                       'materials',matR,...
                       'grid',gridR);
 
-domainL.addPhysicsSolver('Poromechanics');
-domainR.addPhysicsSolver('Poromechanics');
+domainL.addPhysicsSolver('SolidMechanics');
+domainR.addPhysicsSolver('SolidMechanics');
 
 domains = [domainL; domainR];
 
