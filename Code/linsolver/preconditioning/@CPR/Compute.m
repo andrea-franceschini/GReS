@@ -65,28 +65,43 @@ function A = Compute(obj, A, symMat, varargin)
             d_ps = full(diag(Aps_k));
          end
 
+         % Identify Dirichlet-pressure rows (tolerating fixPattern's ~1e-2*eps fill in Ass)
+         % so Stage 1 preserves the pressure constraint in Ap instead of dropping it
+         rowSumAss = full(sum(abs(Ass), 2));
+         dirP = (rowSumAss <= max(rowSumAss) * (1e3 * eps)) & (full(abs(diag(A{b, b}))) > 0);
+
          alpha = zeros(nk, 1);
          invDss_k = zeros(nk, 1);
-         valid = abs(d_ss) > max(abs(d_ss)) * eps;
+         valid = (abs(d_ss) > max(abs(d_ss)) * eps) & ~dirP;
          alpha(valid) = d_ps(valid) ./ d_ss(valid);
          invDss_k(valid) = 1 ./ d_ss(valid);
 
-         W = sparse(1:nk, 1:nk, alpha, nk, nk);
+         keepS = spdiags(double(~dirP), 0, nk, nk);
+         weightB = spdiags(double(dirP) - alpha, 0, nk, nk);
          for c = 1:nP
-            Ap{k, c} = A{s, pBlk(c)} - W * A{b, pBlk(c)};
+            Ap{k, c} = keepS * A{s, pBlk(c)} + weightB * A{b, pBlk(c)};
          end
          symMatP(k, :) = false;
          symMatP(:, k) = false;
 
          sLocLocal = sOffsets(sIdx) + (1:nk);
          sLocGlobal = ndofP + sLocLocal;
-         pTwoPhaseCells{k} = pLoc(:);
-         sMatchedCells{k} = sLocLocal(:);
-         invDssCells{k} = invDss_k;
+         coupled = ~dirP;
+         pTwoPhaseCells{k} = reshape(pLoc(coupled), [], 1);
+         sMatchedCells{k} = reshape(sLocLocal(coupled), [], 1);
+         invDssCells{k} = invDss_k(coupled);
 
-         % Interleave cell DOFs with swapped columns matching GReS (wet, nwet) / (p, s) order
+         % Interleave cell DOFs, swapping (p, s) columns to match (wet, nwet) when stronger
+         % on the diagonal so pointwise FSAI avoids zero pivots at Dirichlet or s = 1 cells
+         diagUnswapped = full(abs(diag(A{b, b}) .* diag(A{s, s})));
+         diagSwapped = full(abs(diag(A{b, s}) .* diag(A{s, b})));
+         swap = reshape(diagUnswapped < diagSwapped, 1, []);
+         col1 = pLoc;
+         col2 = sLocGlobal;
+         col1(swap) = sLocGlobal(swap);
+         col2(swap) = pLoc(swap);
          pRowCells{k} = reshape([pLoc; sLocGlobal], [], 1);
-         pColCells{k} = reshape([sLocGlobal; pLoc], [], 1);
+         pColCells{k} = reshape([col1; col2], [], 1);
       end
    end
 

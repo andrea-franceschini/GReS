@@ -53,7 +53,7 @@ function A = Compute(obj, A, symMat, varargin)
             solver = solvObj;
             break;
          end
-         found = linearSolver.findSolvers(solvObj, "BiotFullyCoupled");
+         found = linearSolver.findSolvers(solvObj, "BiotPoromechanics");
          if ~isempty(found)
             solver = found{1};
             break;

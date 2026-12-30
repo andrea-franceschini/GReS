@@ -113,14 +113,14 @@ else
 end
 end
 
-% Locate BiotFullyCoupled coupling solver (including subclasses) in a domain
+% Locate BiotPoromechanics coupling solver (including subclasses) in a domain
 function biot = findDomainBiot(dom)
 biot = [];
 for sName = dom.solverNames
    if sName == "GenericSolver"
       continue;
    end
-   found = linearSolver.findSolvers(dom.getPhysicsSolver(sName), "BiotFullyCoupled");
+   found = linearSolver.findSolvers(dom.getPhysicsSolver(sName), "BiotPoromechanics");
    if ~isempty(found)
       biot = found{1};
       return;
