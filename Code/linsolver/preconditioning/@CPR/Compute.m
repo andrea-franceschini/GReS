@@ -91,11 +91,12 @@ function A = Compute(obj, A, symMat, varargin)
          sMatchedCells{k} = reshape(sLocLocal(coupled), [], 1);
          invDssCells{k} = invDss_k(coupled);
 
-         % Interleave cell DOFs, swapping (p, s) columns to match (wet, nwet) when stronger
-         % on the diagonal so pointwise FSAI avoids zero pivots at Dirichlet or s = 1 cells
+         % Interleave cell DOFs with swapped (s, p) columns matching GReS (wet, nwet) order,
+         % unswapping only Dirichlet-pressure or degenerate cells where the swapped pivot vanishes
          diagUnswapped = full(abs(diag(A{b, b}) .* diag(A{s, s})));
          diagSwapped = full(abs(diag(A{b, s}) .* diag(A{s, b})));
-         swap = reshape(diagUnswapped < diagSwapped, 1, []);
+         unswap = dirP | ((diagUnswapped > 0) & (diagSwapped <= 1e-10 * diagUnswapped));
+         swap = reshape(~unswap, 1, []);
          col1 = pLoc;
          col2 = sLocGlobal;
          col1(swap) = sLocGlobal(swap);
@@ -122,13 +123,25 @@ function A = Compute(obj, A, symMat, varargin)
    obj.AMGP.Compute(Ap, symMatP);
    tAmg = toc(tIn);
 
+   % Align diagonal signs in the permuted smoother matrix so unswapped rows with
+   % negative accumulation pivots do not trigger opposite-sign FSAI fallback
+   Aperm = Amat(pRows, pCols);
+   dPerm = full(diag(Aperm));
+   domSign = 1;
+   if sum(dPerm < 0) > sum(dPerm > 0)
+      domSign = -1;
+   end
+   rowSign = ones(ndofP + ndofS, 1);
+   rowSign(dPerm * domSign < 0) = -1;
+   Aperm = spdiags(rowSign, 0, ndofP + ndofS, ndofP + ndofS) * Aperm;
+
    % Compute general system smoother in interleaved ordering
    tIn = tic;
-   obj.FSAI.Compute(Amat(pRows, pCols), false);
+   obj.FSAI.Compute(Aperm, false);
    tFsai = toc(tIn);
 
    % Set application function handles
-   obj.Apply_L = @(r) obj.ApplyLeft(r, ndofP, ndofS, pTwoPhaseIdx, sMatchedIdx, invDss, ApsAll, Amat, pRows, invPCols);
+   obj.Apply_L = @(r) obj.ApplyLeft(r, ndofP, ndofS, pTwoPhaseIdx, sMatchedIdx, invDss, ApsAll, Amat, pRows, invPCols, rowSign);
    obj.Apply_R = @(r) obj.ApplyRight(r);
 
    tTot = toc(tStart);

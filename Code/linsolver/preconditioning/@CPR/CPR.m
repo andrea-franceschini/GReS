@@ -159,7 +159,7 @@ classdef CPR < preconditioner
       end
 
       % Left preconditioner application
-      function x = ApplyLeft(obj, b, ndofP, ndofS, pTwoPhaseIdx, sMatchedIdx, invDss, Aps, Amat, pRows, invPCols)
+      function x = ApplyLeft(obj, b, ndofP, ndofS, pTwoPhaseIdx, sMatchedIdx, invDss, Aps, Amat, pRows, invPCols, rowSign)
 
          r_p = b(1:ndofP);       % Wetting / pressure equations
          r_s = b(ndofP+1:end);   % Non-wetting equations
@@ -181,7 +181,7 @@ classdef CPR < preconditioner
          r_upd = b - Amat * x1;
 
          % Second-stage smoothing on updated residual using permuted FSAI
-         r_int = r_upd(pRows);
+         r_int = rowSign .* r_upd(pRows);
          x_int = obj.FSAI.Apply_L(r_int);
          x2 = x_int(invPCols);
 
